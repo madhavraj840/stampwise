@@ -82,12 +82,12 @@ function go(t){tab=t;paint();scrollTo(0,0)}
 
 /* ---------- live updates without keeping a connection open ----------
    1) web push (if allowed): the server pings this device when a request arrives, the page then syncs
-   2) fallback: a small sync every 5 s without alerts (60 s with alerts, as a safety net), only while this tab is visible and someone used it in the last 30 minutes */
+   2) fallback: a small sync every 5 s without alerts (15 s with alerts: push can be late or lost), only while this tab is visible and someone used it in the last 30 minutes */
 let liveT,lastAct=Date.now(),idle=false;
 const stopLive=()=>clearTimeout(liveT);
 const pushOn=()=>!!(D?.me.vapid&&window.Notification&&Notification.permission==='granted'&&store.get('pushsent'));
 function live(){stopLive();if(!D||D.me.paused)return;
-  liveT=setTimeout(async()=>{if(!document.hidden){if(Date.now()-lastAct>18e5){idle=true;return paint()}await refresh()}live()},pushOn()?6e4:5e3)}
+  liveT=setTimeout(async()=>{if(!document.hidden){if(Date.now()-lastAct>18e5){idle=true;return paint()}await refresh()}live()},pushOn()?15e3:5e3)}
 ['pointerdown','keydown'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now();if(idle){idle=false;refresh();live();paint()}},{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&D&&!D.me.paused){lastAct=Date.now();idle=false;refresh();live()}});
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.t==='sync')refresh()});
@@ -98,7 +98,8 @@ async function enableAlerts(quiet){
   if(D.me.vapid&&'serviceWorker' in navigator&&window.PushManager)try{
     const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
     const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(D.me.vapid)});
-    if(store.get('pushsent')!==sub.endpoint){await api('/api/shop/push','POST',sub.toJSON());store.set('pushsent',sub.endpoint)}
+    // sent on every load: the server may have dropped this subscription (410, or the 9-per-shop cap) without this device knowing
+    await api('/api/shop/push','POST',sub.toJSON());store.set('pushsent',sub.endpoint);
   }catch(e){console.warn('push',e)}
   if(!quiet)toast('Alerts are on for this device');live();paint();
 }

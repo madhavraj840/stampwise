@@ -4,7 +4,8 @@ const express=require('express'),{Pool}=require('pg'),crypto=require('crypto'),p
    lists sync only what changed, stats come from a per-day rollup table. Runs the same on any Node host (see server.js). */
 const PROD=process.env.NODE_ENV==='production'||!!process.env.VERCEL;
 // small pool + short idle timeout: serverless instances stay cheap and Neon can scale to zero
-const pool=new Pool({connectionString:process.env.DATABASE_URL,max:+process.env.DB_POOL_MAX||4,idleTimeoutMillis:1e4});
+const pool=new Pool({connectionString:process.env.DATABASE_URL,max:+process.env.DB_POOL_MAX||4,idleTimeoutMillis:1e4,
+  connectionTimeoutMillis:6e3,query_timeout:8e3}); // a dead connection after Vercel thaws the function fails fast instead of hanging until the 10 s kill
 pool.on('error',e=>console.error('db idle client error:',e.message)); // Neon closing an idle connection must not crash the app
 const app=express();app.locals.pool=pool;
 app.disable('x-powered-by');
@@ -68,7 +69,7 @@ if(webpush)webpush.setVapidDetails(process.env.VAPID_SUBJECT||process.env.BASE_U
 const PUSH_HOST=/^https:\/\/([a-z0-9-]+\.)*(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)\//i;
 async function notifyShop(shopId,payload){
   if(!webpush)return;const subs=await q('select endpoint,p256dh,auth from push_subs where shop_id=$1',[shopId]);
-  await Promise.all(subs.map(s=>webpush.sendNotification({endpoint:s.endpoint,keys:{p256dh:s.p256dh,auth:s.auth}},JSON.stringify(payload),{TTL:900,timeout:4000})
+  await Promise.all(subs.map(s=>webpush.sendNotification({endpoint:s.endpoint,keys:{p256dh:s.p256dh,auth:s.auth}},JSON.stringify(payload),{TTL:900,timeout:4000,urgency:'high'})
     .catch(e=>(e.statusCode===404||e.statusCode===410)&&q('delete from push_subs where endpoint=$1',[s.endpoint]))));
 }
 

@@ -7,7 +7,7 @@ const PROJECTS=require('./projects');
 const PROD=process.env.NODE_ENV==='production'||!!process.env.VERCEL;
 
 const pools={};
-const poolFor=url=>pools[url]||(pools[url]=new Pool({connectionString:url,max:2,idleTimeoutMillis:1e4}).on('error',e=>console.error('db:',e.message)));
+const poolFor=url=>pools[url]||(pools[url]=new Pool({connectionString:url,max:2,idleTimeoutMillis:1e4,connectionTimeoutMillis:6e3,query_timeout:8e3}).on('error',e=>console.error('db:',e.message)));
 // admin tables live in the "admin" schema; by default in the first project's database (no extra database to pay for)
 const ADMIN_URL=process.env.ADMIN_DATABASE_URL||process.env.STAMPWISE_DATABASE_URL;
 const aq=(s,p)=>poolFor(ADMIN_URL).query(s,p).then(r=>r.rows),aone=async(s,p)=>(await aq(s,p))[0];
