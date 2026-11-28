@@ -59,7 +59,7 @@ After two wrong passwords the shop login offers **Reset via WhatsApp**: the shop
 
 ## Card size
 The card has as many stamps as the shop's biggest active reward (1 to 30). Adding, editing or removing a reward resizes it. A new shop with no rewards shows 8.
-A full card stays full and the customer's button becomes **Redeem reward**; the new card starts when the shop redeems that reward. If the card is full but no reward is left to redeem (it expired, or the shop has none), the next stamp request starts a new card.
+A full card stays full and the customer's button becomes **Redeem reward**; the new card starts when the shop redeems that reward. If the card is full but no reward is left to redeem (the shop has none), the next stamp request starts a new card.
 
 ## Staff accounts (structure only)
 `shop_staff` (approve-only role) and `stamp_requests.decided_by` exist; no screens yet.

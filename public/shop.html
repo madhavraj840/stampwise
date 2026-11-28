@@ -1,12 +1,22 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Stampwise · Shop</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<title>Stampwise · Shop</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css?v=20261128"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div>
-<script src="/brand.js"></script><script src="/icons.js"></script><script src="/common.js"></script>
+<script src="/brand.js"></script><script src="/icons.js?v=20261128"></script><script src="/common.js?v=20261128"></script>
 <script>
 let D=null,tab='overview',viewTab='',stab='qr',cq='',cf='all',cs='recent',d1='',d2='',cshow=100,wq='',wshow=100,range='7';
-const app=$('#app'),TABS=[['overview','Overview','layout-dashboard'],['approvals','Approvals','inbox'],['customers','Customers','users'],['rewards','Rewards','gift'],['winners','Winners','trophy'],['settings','Settings','settings']];
+const app=$('#app'),TABS=[['overview','Overview','layout-dashboard'],['approvals','Approvals','inbox'],['customers','Customers','users'],['rewards','Rewards','gift'],['preview','Card preview','eye'],['levels','Customer levels','star'],['winners','Winners','trophy'],['settings','Settings','settings']];
 const bar=r=>`<header class="bar-top"><span class="word">${BRAND}</span><span class="t"></span><span class="side">${r||'Shop dashboard'}</span></header>`;
 const TPL=[['Thank you','Hi {name}, thanks for visiting {shop}! You now have {stamps}/{size} stamps. See you soon.'],['Reward ready','Hi {name}, you have a reward waiting at {shop}. Show your card to claim it.'],['Card ready','Hi {name}, your {shop} loyalty card is ready. Open {app} and log in with this number to see it.'],['We miss you','Hi {name}, we miss you at {shop}! Visit us soon to keep collecting stamps.']];
+const tpls=()=>D.me.wa_templates||TPL.map(([name,text])=>({name,text})); // the shop's own, or the built-in ones
+const inr=n=>'₹'+(+n||0).toLocaleString('en-IN');
+/* spend levels, worked out the same way as the server: a level = the highest tier the customer's total spend has reached.
+   On each stamp spot a higher level's reward replaces the lower one */
+const tmin=r=>D.tiers.find(t=>t.id===r.tier_id)?.min_spend||0;
+const tierOf=s=>D.tiers.filter(t=>t.min_spend<=s).sort((a,b)=>b.min_spend-a.min_spend)[0]||null;
+const visibleFor=s=>D.rewards.filter(r=>tmin(r)<=s&&!D.rewards.some(o=>o.stamps_required===r.stamps_required&&o.tier_id&&tmin(o)<=s&&tmin(o)>tmin(r)));
+const levelTag=s=>{const t=tierOf(s);return t?tierBadge({tier:t}):''};
+// bill amount typed by staff: '' = none; whole rupees otherwise (commas allowed). Returns null when it is not a valid amount
+const billVal=v=>{v=String(v??'').replace(/[,\s₹]/g,'');if(!v)return 0;return /^\d{1,8}$/.test(v)&&+v>=1&&+v<=1e7?+v:null};
 
 /* ---------- sign in / up ---------- */
 let authFails=0;
@@ -55,17 +65,17 @@ function resetView(){
 
 /* ---------- data: the dashboard keeps its own copy of customers and rewards (on this device too),
    and asks the server only for what changed since the last sync. Search, sort, filters and counts all run here. ---------- */
-const CACHE='shopdata';
-const claimsByCust=()=>{const m=new Map(),now=Date.now();for(const l of D.claims.values())if(l.status==='earned'&&new Date(l.expires_at)>now)m.set(l.customer_id,(m.get(l.customer_id)||0)+1);return m};
+const CACHE='shopdata2';store.del('shopdata'); // 2: rewards stopped expiring, so old cached claims are dropped and reloaded
+const claimsByCust=()=>{const m=new Map();for(const l of D.claims.values())if(l.status==='earned')m.set(l.customer_id,(m.get(l.customer_id)||0)+1);return m};
 function saveCache(){const keep=Date.now()-120*864e5; // forget old finished rewards
-  for(const[k,l]of D.claims)if(l.status!=='earned'&&new Date(l.redeemed_at||l.expires_at)<keep)D.claims.delete(k);
-  store.set(CACHE,{id:D.me.id,me:D.me,rewards:D.rewards,cust:[...D.cust.values()],claims:[...D.claims.values()],c:D.c,l:D.l})}
+  for(const[k,l]of D.claims)if(l.status!=='earned'&&new Date(l.redeemed_at)<keep)D.claims.delete(k);
+  store.set(CACHE,{id:D.me.id,me:D.me,rewards:D.rewards,tiers:D.tiers,cust:[...D.cust.values()],claims:[...D.claims.values()],c:D.c,l:D.l})}
 async function sync(full){
   let changed=false,more=true,page=false;
   while(more){
     const r=await api(`/api/shop/sync?c=${encodeURIComponent(D?.c||'')}&l=${encodeURIComponent(D?.l||'')}${full||!D?'&full=1':''}${page?'&p=1':''}`);page=true;
     if(!D||(r.me&&r.me.id!==D.me.id))D={cust:new Map(),claims:new Map(),pending:[]};
-    if(r.me){D.me=r.me;D.rewards=r.rewards;changed=true}
+    if(r.me){D.me=r.me;D.rewards=r.rewards;D.tiers=r.tiers||[];changed=true}
     const newP=r.pending.filter(p=>!D.pending.some(o=>o.id===p.id));if(D.c!==undefined&&newP.length)alertNew(newP[newP.length-1]);
     if(JSON.stringify(r.pending)!==JSON.stringify(D.pending)){D.pending=r.pending.filter(p=>!undoing.has(p.id));changed=true}
     r.cards.forEach(c=>D.cust.set(c.id,c));r.claims.forEach(l=>D.claims.set(l.id,l));if(r.cards.length||r.claims.length)changed=true;
@@ -121,11 +131,13 @@ function paint(force){
   $('#float').innerHTML=f?`<div class="float"><span class="lbl">New stamp request${n>1?' · '+(n-1)+' more waiting':''}</span><div class="row" style="margin:8px 0 12px"><div><b>${esc(f.name)}</b><div class="sm" style="color:#B8C5D0">${fmtPhone(f.phone)} · ${f.stamps}/${m.card_size} stamps</div></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn red sm" onclick="decide(${f.id},'approve')">${ic('check',20)}Approve</button><button class="btn sm" onclick="decide(${f.id},'decline')">${ic('x',20)}Decline</button><button class="btn sm" onclick="go('approvals')">All requests</button></div></div>`:'';
   // forms (rewards/settings) are only rebuilt on tab change or after saving, so typing is never wiped
-  if(viewTab===tab&&!force&&(tab==='rewards'||tab==='settings'))return;
+  if(viewTab===tab&&!force&&(tab==='rewards'||tab==='levels'||tab==='settings'||tab==='preview'))return;
   if(viewTab===tab&&tab==='customers'&&$('#clist')&&!force)return list();
   if(viewTab===tab&&tab==='winners'&&$('#wl')&&!force)return $('#wl').innerHTML=wrows();
   if(viewTab===tab&&tab==='overview'&&$('#ov')&&!force)return;
-  viewTab=tab;$('#view').innerHTML=({overview,approvals,customers,rewards,winners,settings})[tab]();
+  const fid=document.activeElement?.id; // a bill being typed in Approvals keeps focus when new requests arrive
+  viewTab=tab;$('#view').innerHTML=({overview,approvals,customers,rewards,levels,preview,winners,settings})[tab]();
+  if(fid?.startsWith('bill')){const e=$('#'+fid);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
   if(tab==='customers')list();if(tab==='overview')loadDays();if(tab==='settings'&&stab==='qr')drawQR();
 }
 
@@ -152,7 +164,7 @@ async function loadDays(){
   const[a,b]=rangeDates(),k=a+b;if(a>b)return $('#ovnums').innerHTML='<p class="mu">The start date is after the end date.</p>';
   try{if(!daysCache[k]||Date.now()-daysCache[k].t>6e4)daysCache[k]={t:Date.now(),rows:await api(`/api/shop/days?from=${a}&to=${b}`)}}catch(e){return $('#ovnums')&&($('#ovnums').innerHTML=`<p class="mu">${esc(e.message)}</p>`)}
   if(!$('#ovnums'))return;const by=Object.fromEntries(daysCache[k].rows.map(r=>[r.day,r])),days=[];
-  for(let t=Date.parse(a);t<=Date.parse(b);t+=864e5){const d=new Date(t).toISOString().slice(0,10);days.push(by[d]||{day:d,stamps:0,new_customers:0,earned:0,redeemed:0})}
+  for(let t=Date.parse(a);t<=Date.parse(b);t+=864e5){const d=new Date(t).toISOString().slice(0,10);days.push(by[d]||{day:d,stamps:0,new_customers:0,earned:0,redeemed:0,sales:0})}
   const sum=f=>days.reduce((s,d)=>s+d[f],0),earned=sum('earned'),red=sum('redeemed'),lab=days.map(d=>new Date(d.day).toLocaleDateString('en-IN',{day:'numeric',month:'short'})),today=by[istDay()]?.stamps||0;
   $('#ovnums').innerHTML=`<div class="g4"><div><span class="ico">${ic('check',22)}</span><span class="num">${sum('stamps')}</span><span class="lbl">Stamps · today ${today}</span></div><div><span class="ico">${ic('user-plus',22)}</span><span class="num">${sum('new_customers')}</span><span class="lbl">New customers</span></div><div><span class="ico">${ic('gift',22)}</span><span class="num">${earned}</span><span class="lbl">Rewards earned</span></div><div><span class="ico">${ic('trophy',22)}</span><span class="num">${earned?Math.round(red/earned*100):0}%</span><span class="lbl">Redemption rate (${red} used)</span></div></div>
   <div class="g2"><div class="rule"><h3>Stamps per day</h3>${chart(days.map(d=>d.stamps),lab)}</div><div class="rule"><h3>New customers per day</h3>${chart(days.map(d=>d.new_customers),lab)}</div></div>`;
@@ -162,19 +174,23 @@ async function loadDays(){
 function approvals(){
   if(D.me.paused)return `<div class="rule"><div class="empty"><b>Program paused</b>Resume it to receive stamp requests again.</div></div>`;
   return `<div class="rule"><div class="row" style="margin-bottom:6px"><h3>Stamp requests</h3>${D.pending.length>1?`<button class="btn sm" onclick="approveAll()">${ic('check',20)}Approve all (${D.pending.length})</button>`:''}</div>${D.pending.map(r=>`<div class="req"><div><b style="font-size:17px">${esc(r.name)}</b> <span class="mu">${fmtPhone(r.phone)}</span><div class="sm mu">${r.stamps} of ${D.me.card_size} stamps · ${r.visits} visits · ${fmtTime(r.created_at)}</div></div>
-    <div style="display:flex;gap:8px"><button class="btn sm" onclick="decide(${r.id},'approve')">${ic('check',20)}Approve</button><button class="btn line sm" onclick="decide(${r.id},'decline')">${ic('x',20)}Decline</button></div></div>`).join('')
-    ||`<div class="empty"><b>No pending requests</b>New requests appear here${D.cust.size?'.':'. Print your QR from Settings to get started.'}</div>`}</div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="bill" id="bill${r.id}" inputmode="numeric" autocomplete="off" placeholder="Bill ₹ (optional)" aria-label="Bill amount for ${esc(r.name)}, optional" value="${esc(billDraft.get(r.id)||'')}" oninput="billDraft.set(${r.id},this.value)" onkeydown="if(event.key==='Enter')decide(${r.id},'approve')"><button class="btn sm" onclick="decide(${r.id},'approve')">${ic('check',20)}Approve</button><button class="btn line sm" onclick="decide(${r.id},'decline')">${ic('x',20)}Decline</button></div></div>`).join('')
+    ||`<div class="empty"><b>No pending requests</b>New requests appear here${D.cust.size?'.':'. Print your QR from Settings to get started.'}</div>`}</div>
+    ${D.pending.length?`<p class="sm mu" style="margin-top:10px">Bill amount is optional. It adds to the customer's total spend, which decides their level (set levels in the Customer levels tab). Customers never see amounts.</p>`:''}`;
 }
-const undoing=new Map();
+const undoing=new Map(),billDraft=new Map();
 async function decide(id,act){ // optimistic: the row disappears at once
-  const row=D.pending.find(p=>p.id===id);D.pending=D.pending.filter(p=>p.id!==id);paint(true);
+  const amount=act==='approve'?billVal(billDraft.get(id)):0;
+  if(amount==null){toast('Enter the bill in whole rupees, or leave it empty');return $('#bill'+id)?.focus()}
+  const row=D.pending.find(p=>p.id===id);D.pending=D.pending.filter(p=>p.id!==id);billDraft.delete(id);paint(true);
   if(act==='decline'){ // Undo = the decline is only sent after 5 seconds, so undoing costs nothing
     const t=setTimeout(()=>{undoing.delete(id);api(`/api/shop/requests/${id}/decline`,'POST').catch(e=>toast(e.message))},5e3);undoing.set(id,t);
     $('#float').innerHTML=`<div class="float"><div class="row"><span>Declined ${esc(row?.name||'')}</span><button class="btn sm" id="undo">${ic('arrow-back-up',20)}Undo</button></div></div>`;
     $('#undo').onclick=()=>{clearTimeout(t);undoing.delete(id);if(row)D.pending.push(row);D.pending.sort((a,b)=>a.id-b.id);paint(true)};
     return setTimeout(()=>{if($('#undo'))paint()},5e3);
   }
-  try{await api(`/api/shop/requests/${id}/approve`,'POST');toast('Stamp approved');firstApproval()}catch(e){toast(e.message)}refresh(true);
+  try{await api(`/api/shop/requests/${id}/approve`,'POST',amount?{amount}:undefined);toast(amount?`Stamp approved · ${inr(amount)} added`:'Stamp approved');firstApproval()}
+  catch(e){if(amount)billDraft.set(id,String(amount));toast(e.message)}refresh(true);
 }
 async function approveAll(){if(!await ask(`Approve all ${D.pending.length} requests?`,'Each customer gets one stamp.','Approve all'))return;
   try{const r=await api('/api/shop/requests/approve-all','POST');toast(`${r.approved} stamps approved`);firstApproval()}catch(e){toast(e.message)}refresh(true)}
@@ -185,7 +201,7 @@ function firstApproval(){if(!window.Notification||Notification.permission!=='def
 /* ---------- customers (all filtering happens on this device) ---------- */
 function customers(){
   return `<div class="row" style="margin-bottom:16px;flex-wrap:wrap"><h3>Your customers</h3><button class="btn red sm" onclick="addCust()">${ic('user-plus',20)}Add or import customers</button></div><div class="tool"><div><label class="lbl">Search</label><input id="cq" placeholder="Name or phone" value="${esc(cq)}"></div><div><label class="lbl">Last visit from</label><input id="d1" type="date" value="${d1}"></div><div><label class="lbl">to</label><input id="d2" type="date" value="${d2}"></div>
-  <div><label class="lbl">Sort</label><select id="cs"><option value="recent">Latest visit</option><option value="stamps">Most stamps</option><option value="visits">Most visits</option><option value="name">Name A to Z</option></select></div><div><button class="btn line sm" style="margin-bottom:16px" onclick="csv()">${ic('download',20)}CSV</button></div></div>
+  <div><label class="lbl">Sort</label><select id="cs"><option value="recent">Latest visit</option><option value="stamps">Most stamps</option><option value="visits">Most visits</option><option value="spend">Highest spend</option><option value="name">Name A to Z</option></select></div><div><button class="btn line sm" style="margin-bottom:16px" onclick="csv()">${ic('download',20)}CSV</button></div></div>
   <div class="chips" id="chips"></div><div id="clist"></div>
   ${setTimeout(()=>{['cq','d1','d2','cs'].forEach(k=>{const e=$('#'+k);if(k==='cs')e.value=cs;e.oninput=()=>{({cq:()=>cq=e.value.trim().toLowerCase(),d1:()=>d1=e.value,d2:()=>d2=e.value,cs:()=>cs=e.value})[k]();cshow=100;list()}})},0)&&''}`;
 }
@@ -193,32 +209,60 @@ let waitMap=new Map();
 const view=()=>{const r=[...D.cust.values()].filter(c=>!c.removed&&(!cq||c.name.toLowerCase().includes(cq)||(c.phone||'').includes(cq))&&
   (cf==='all'||(cf==='active'&&c.stamps>0)||(cf==='done'&&c.cycles>0)||(cf==='rw'&&waitMap.get(c.id)>0))&&
   (!d1||(c.last_visit&&c.last_visit.slice(0,10)>=d1))&&(!d2||(c.last_visit&&c.last_visit.slice(0,10)<=d2)));
-  const k={recent:(a,b)=>(b.last_visit||'').localeCompare(a.last_visit||''),stamps:(a,b)=>b.stamps-a.stamps,visits:(a,b)=>b.visits-a.visits,name:(a,b)=>a.name.localeCompare(b.name)}[cs];return r.sort(k)};
+  const k={recent:(a,b)=>(b.last_visit||'').localeCompare(a.last_visit||''),stamps:(a,b)=>b.stamps-a.stamps,visits:(a,b)=>b.visits-a.visits,spend:(a,b)=>(b.spend||0)-(a.spend||0),name:(a,b)=>a.name.localeCompare(b.name)}[cs];return r.sort(k)};
 function list(){
   waitMap=claimsByCust();const all=[...D.cust.values()].filter(c=>!c.removed),cnt={all:all.length,active:all.filter(c=>c.stamps>0).length,done:all.filter(c=>c.cycles>0).length,rw:all.filter(c=>waitMap.get(c.id)>0).length};
   $('#chips').innerHTML=[['all','All'],['active','Active'],['done','Completed card'],['rw','Rewards pending']].map(([k,l])=>`<button class="chip ${cf===k?'on':''}" onclick="cf='${k}';cshow=100;list()">${l} ${cnt[k]}</button>`).join('');
-  const r=view(),open=new Set([...document.querySelectorAll('details.cu[open]')].map(d=>+d.dataset.id));
+  const r=view(),open=new Set([...document.querySelectorAll('details.cu[open]')].map(d=>+d.dataset.id)),fid=document.activeElement?.id,typed=[...document.querySelectorAll('#clist input.bill')].filter(e=>e.value).map(e=>[e.id,e.value]);
   $('#clist').innerHTML=r.slice(0,cshow).map(c=>{const w=waitMap.get(c.id)||0;return `<details class="cu" data-id="${c.id}" ${open.has(c.id)?'open':''} ontoggle="if(this.open)hist(${c.id})"><summary><div><b>${esc(c.name)}</b><div class="sm mu">${fmtPhone(c.phone)}</div></div><div><span class="mono" style="font-size:22px">${c.stamps}</span><span class="mu">/${D.me.card_size}</span></div>
-    <div class="hm sm">${c.visits} visits<div class="mu">${fmtTime(c.last_visit)}</div></div><div class="hm">${w?`<span class="tag red">${w} reward${w>1?'s':''} waiting</span>`:''}</div>
+    <div class="hm sm">${c.visits} visits<div class="mu">${fmtTime(c.last_visit)}</div></div><div class="hm">${levelTag(c.spend)}${w?`<span class="tag red">${w} reward${w>1?'s':''} waiting</span>`:''}</div>
     <button class="btn sm" onclick="event.preventDefault();wa(${c.id})" aria-label="Message ${esc(c.name)} on WhatsApp">${ic('brand-whatsapp',20)}Message</button></summary>
     <div class="more"><div><span class="lbl">Total visits</span><div class="num" style="font-size:28px">${c.visits}</div></div><div><span class="lbl">Cards completed</span><div class="num" style="font-size:28px">${c.cycles}</div></div><div><span class="lbl">Rewards earned</span><div class="num" style="font-size:28px">${c.earned}</div></div><div><span class="lbl">Redeemed</span><div class="num" style="font-size:28px">${c.redeemed}</div></div>
+    <div style="grid-column:1/-1"><span class="lbl">Total spend (only you see this)</span><div class="num" style="font-size:28px">${inr(c.spend)}</div>${(()=>{const t=tierOf(c.spend||0),n=D.tiers.find(x=>x.min_spend>(c.spend||0));return `<div class="sm mu">${t?bname(t)+' level':'Regular customer'}${n?` · ${inr(n.min_spend-(c.spend||0))} more to ${bname(n)}`:''}</div>`})()}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input class="bill" id="lp${c.id}" inputmode="numeric" autocomplete="off" placeholder="Bill ₹" aria-label="Bill amount" onkeydown="if(event.key==='Enter')logBuy(${c.id})"><button class="btn line sm" onclick="logBuy(${c.id})">${ic('plus',20)}Log purchase</button></div>
+      <div class="sm" id="p${c.id}" style="margin-top:8px"></div></div>
     <div style="grid-column:1/-1"><span class="lbl">Recent visits</span><div class="sm" id="h${c.id}">Loading…</div><div class="sm mu" style="margin-top:6px">Joined ${fmtDate(c.joined)}</div></div>
     <div style="grid-column:1/-1"><button class="btn line sm" onclick="delCust(${c.id})">Remove customer</button> <span class="sm mu">Clears their stamps. Rewards already given stay in your history.</span></div></div></details>`}).join('')
     +(r.length>cshow?`<p style="text-align:center;margin-top:14px"><button class="btn line" onclick="cshow+=200;list()">Show more (${r.length-cshow} left)</button></p>`:'')||'<div class="empty"><b>No customers found</b>Share your QR code to start building your customer base.</div>';
-  open.forEach(id=>hist(id));
+  open.forEach(id=>hist(id));typed.forEach(([i,v])=>{const e=$('#'+i);if(e)e.value=v}); // a bill being typed survives the 5 s refresh
+  if(fid?.startsWith('lp')){const e=$('#'+fid);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
 }
 const histC={};
-async function hist(id){const el=$('#h'+id);if(!el)return;try{if(!histC[id])histC[id]=await api('/api/shop/customers/'+id);el.textContent=histC[id].length?histC[id].map(r=>fmtTime(r.t)).join(' · '):'No approved visits yet'}catch(e){el.textContent=e.message}}
+async function hist(id){const el=$('#h'+id);if(!el)return;buys(id);try{if(!histC[id])histC[id]=await api('/api/shop/customers/'+id);el.textContent=histC[id].length?histC[id].map(r=>fmtTime(r.t)).join(' · '):'No approved visits yet'}catch(e){el.textContent=e.message}}
+/* bills: last 20 per customer, fetched again only when their total changes. A wrong one can be deleted: the total spend goes back down */
+const buyC={};
+async function buys(id){const el=$('#p'+id);if(!el)return;const s=D.cust.get(id)?.spend||0;try{if(buyC[id]?.s!==s)buyC[id]={s,rows:await api(`/api/shop/customers/${id}/purchases`)};
+  el.innerHTML=buyC[id].rows.length?buyC[id].rows.map(p=>`<span class="tag" style="margin:0 6px 6px 0">${inr(p.amount)} · ${fmtTime(p.created_at)}<button class="tagx" onclick="delBuy(${id},${p.id},${p.amount})" aria-label="Delete bill of ${inr(p.amount)}">${ic('x',14)}</button></span>`).join(''):'<span class="mu">No bills logged yet</span>'}catch(e){el.textContent=e.message}}
+async function logBuy(id){const a=billVal($('#lp'+id).value);if(!a)return toast('Enter the bill in whole rupees');
+  try{await api(`/api/shop/customers/${id}/purchases`,'POST',{amount:a});toast(`${inr(a)} added`);await refresh(true)}catch(e){toast(e.message)}}
+async function delBuy(cid,pid,a){if(!await ask(`Delete the ${inr(a)} bill?`,'Their total spend goes down by this amount. Their level can change.','Delete',1))return;
+  try{await api('/api/shop/purchases/'+pid,'DELETE');toast('Bill deleted');await refresh(true)}catch(e){toast(e.message)}}
 function csv(){const q=s=>'"'+String(s??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"',r=view(); // a leading ' stops Excel running a customer name like =HYPERLINK(...) as a formula
-  const t=['Name,Phone,Stamps,Visits,Cards completed,Rewards earned,Last visit',...r.map(c=>[q(c.name),c.phone,c.stamps,c.visits,c.cycles,c.earned,q(c.last_visit?new Date(c.last_visit).toISOString():'')].join(','))].join('\n');
+  const t=['Name,Phone,Stamps,Visits,Cards completed,Rewards earned,Total spend,Level,Last visit',...r.map(c=>[q(c.name),c.phone,c.stamps,c.visits,c.cycles,c.earned,c.spend||0,q(tierOf(c.spend||0)?.name||''),q(c.last_visit?new Date(c.last_visit).toISOString():'')].join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='customers.csv';a.click()}
 async function delCust(id){if(!await ask('Remove this customer?','Their card and stamps at your shop are cleared. Rewards you already gave stay in your history.','Remove',1))return;try{await api('/api/shop/customers/'+id,'DELETE');toast('Customer removed');await refresh(true)}catch(e){toast(e.message)}}
 function wa(id){ // free click-to-chat: opens the owner's own WhatsApp with the message ready
-  const c=D.cust.get(id),fill=t=>t.replace('{name}',c.name.split(' ')[0]).replace('{shop}',D.me.name).replace('{stamps}',c.stamps).replace('{size}',D.me.card_size).replace('{app}',location.origin);
-  sheet(`<span class="lbl">WhatsApp · ${esc(c.name)} · ${fmtPhone(c.phone)}</span><h2 style="margin:6px 0 14px">Send a message</h2><div class="chips">${TPL.map((t,i)=>`<button class="chip" onclick="$('#wm').value=window.__t[${i}]">${t[0]}</button>`).join('')}</div>
-    <textarea id="wm">${esc(fill(TPL[0][1]))}</textarea><p class="sm mu" style="margin-bottom:14px">This opens WhatsApp on your phone or computer with the message ready. You tap Send, so it goes from your own number.</p>
-    <button class="btn red full" onclick="window.open('https://wa.me/91${c.phone}?text='+encodeURIComponent($('#wm').value),'_blank');closeSheet()">Open WhatsApp</button>`,1);window.__t=TPL.map(t=>fill(t[1]));
+  const c=D.cust.get(id),T=tpls(),v={name:c.name.split(' ')[0],shop:D.me.name,stamps:c.stamps,size:D.me.card_size,app:location.origin},fill=t=>t.replace(/\{(name|shop|stamps|size|app)\}/g,(_,k)=>v[k]);
+  sheet(`<span class="lbl">WhatsApp · ${esc(c.name)} · ${fmtPhone(c.phone)}</span><h2 style="margin:6px 0 14px">Send a message</h2><div class="chips">${T.map((t,i)=>`<button class="chip" onclick="$('#wm').value=window.__t[${i}]">${esc(t.name)}</button>`).join('')}<button class="chip" onclick="editTpl(${id})">${ic('edit',16)} Edit templates</button></div>
+    <textarea id="wm">${esc(fill(T[0]?.text||''))}</textarea><p class="sm mu" style="margin-bottom:14px">This opens WhatsApp on your phone or computer with the message ready. You tap Send, so it goes from your own number.</p>
+    <button class="btn red full" onclick="window.open('https://wa.me/91${c.phone}?text='+encodeURIComponent($('#wm').value),'_blank');closeSheet()">Open WhatsApp</button>`,1);window.__t=T.map(t=>fill(t.text));
 }
+/* ---- WhatsApp templates: the shop's own (up to 12), saved to the shop so every device gets them ---- */
+let tplDraft=[];
+function editTpl(cid){tplDraft=tpls().map(t=>({...t}));tplSheet(cid)}
+function tplSheet(cid){sheet(`<h2 style="margin-bottom:6px">Message templates</h2><p class="sm mu" style="margin-bottom:14px">Each one becomes a button in Send a message.</p>
+  <div id="tpls">${tplDraft.map((t,i)=>`<div class="tpl"><div class="row"><input aria-label="Template name" maxlength="30" placeholder="Button name, e.g. Diwali offer" value="${esc(t.name)}" oninput="tplDraft[${i}].name=this.value" style="margin:0">
+    <button class="btn line sm" onclick="tplDraft.splice(${i},1);tplSheet(${cid})" aria-label="Delete template ${esc(t.name)}">${ic('trash',18)}</button></div><textarea aria-label="Message" maxlength="1000" placeholder="Hi {name}, ..." oninput="tplDraft[${i}].text=this.value">${esc(t.text)}</textarea></div>`).join('')||'<p class="mu">No templates. Add one below.</p>'}</div>
+  ${tplDraft.length<12?`<button class="btn line sm" style="margin-bottom:14px" onclick="tplDraft.push({name:'',text:''});tplSheet(${cid})">${ic('plus',18)}Add a template</button>`:''}
+  <div class="note" style="display:block;margin-bottom:14px"><b>How to write one</b><ul class="sm" style="margin:6px 0 0 18px;padding:0">
+    <li>Give it a short <b>name</b>: that is the button you tap.</li>
+    <li>These words fill in by themselves for each customer: <span class="mono">{name}</span> first name, <span class="mono">{shop}</span> your shop name, <span class="mono">{stamps}</span> their stamps now, <span class="mono">{size}</span> stamps on a full card, <span class="mono">{app}</span> link to open their card.</li>
+    <li>Example: <span class="mono">Hi {name}, you have {stamps}/{size} stamps at {shop}. Diwali special this week!</span></li>
+    <li>You can still change the message before sending.</li></ul></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveTpl(${cid})">Save templates</button><button class="btn line" onclick="resetTpl(${cid})">Restore the 4 built-in ones</button></div>`,1)}
+async function saveTpl(cid){try{const r=await api('/api/shop/wa-templates','PUT',{templates:tplDraft});D.me.wa_templates=r.templates;saveCache();toast('Templates saved');wa(cid)}catch(e){toast(e.message)}}
+async function resetTpl(cid){if(!await ask('Restore the built-in templates?','Your own templates are replaced by the 4 built-in ones.','Restore',1))return tplSheet(cid);
+  try{await api('/api/shop/wa-templates','PUT',{templates:null});D.me.wa_templates=null;saveCache();toast('Built-in templates restored');wa(cid)}catch(e){toast(e.message)}}
 
 /* ---------- add / import customers ---------- */
 const normP=v=>{const d=String(v??'').replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');return /^[6-9]\d{9}$/.test(d)?d:null};
@@ -239,12 +283,15 @@ function addCust(mode='one'){
   ${one?`<label class="lbl">Name</label><input id="an" maxlength="60" placeholder="e.g. Rahul Sharma"><label class="lbl">Mobile number</label><input id="ap" inputmode="numeric" placeholder="98765 43210">
     <label class="lbl">Stamps already collected (optional, 0 to ${D.me.card_size-1})</label><input id="as" type="number" min="0" max="${D.me.card_size-1}" value="0"><button class="btn full" onclick="saveOne()">Add customer and create card</button>`
   :`<p class="sm mu" style="margin-bottom:12px">Upload a <b>CSV or Excel</b> file with the columns <b>Name, Phone, Stamps</b> (Stamps is optional). A card is created for every number automatically.</p>
-    <button class="btn line sm" onclick="tpl()" style="margin-bottom:14px">${ic('download',20)}Download template</button>
+    <details style="margin-bottom:14px"><summary class="btn line sm" style="list-style:none">${ic('eye',20)}See a sample sheet</summary>
+      <div style="overflow-x:auto"><table class="sample"><tr><th></th><th>A</th><th>B</th><th>C</th></tr><tr><td>1</td><td><b>Name</b></td><td><b>Phone</b></td><td><b>Stamps</b></td></tr>
+      <tr><td>2</td><td>Rahul Sharma</td><td>9876543210</td><td>2</td></tr><tr><td>3</td><td>Asha Verma</td><td>+91 91234 56780</td><td>0</td></tr><tr><td>4</td><td>Priya Nair</td><td>08899776655</td><td></td></tr></table></div>
+      <ul class="sm mu" style="margin:6px 0 0 18px"><li>Row 1 is the heading: <b>Name</b>, <b>Phone</b>, <b>Stamps</b>.</li><li><b>Phone</b>: a 10-digit mobile number. +91, 0 and spaces are fine.</li>
+      <li><b>Stamps</b> (optional): stamps already collected, 0 to ${D.me.card_size-1}. Leave empty for 0.</li><li>Only the first sheet is read. Save as Excel (.xlsx) or CSV.</li></ul></details>
     <input type="file" id="af" accept=".csv,.xlsx,.xls,text/csv" style="padding:10px"><div id="ap2"></div>`}
   <p class="sm mu" style="margin-top:14px">Rewards at or below the starting stamps are given on the customer's next stamp. Only add customers who have agreed to hear from you. Nothing is sent to them automatically.</p>`,1);
   if(!one)$('#af').onchange=readFile;else $('#an').focus();
 }
-function tpl(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Name,Phone,Stamps\nRahul Sharma,9876543210,2\nAsha Verma,9123456780,0\n'],{type:'text/csv'}));a.download='customers-template.csv';a.click()}
 async function readFile(ev){
   const f=ev.target.files[0];if(!f)return;const box=$('#ap2');box.innerHTML='<p class="mu">Reading file...</p>';
   try{let rows;if(/\.csv$/i.test(f.name)||f.type==='text/csv')rows=parseCSV(await f.text());
@@ -263,45 +310,98 @@ async function runImport(){const b=$('#doimp');b.disabled=true;b.textContent='Im
   toast(`${r.cards_added} card${r.cards_added===1?'':'s'} created${r.already?` · ${r.already} already had one`:''}${r.invalid.length?` · ${r.invalid.length} skipped`:''}`);await refresh(true)}catch(e){toast(e.message);b.disabled=false;b.textContent='Try again'}}
 
 /* ---------- rewards ---------- */
-function rewards(){
-  return `<div class="g2"><div class="rule"><h3>Reward ladder</h3>${D.rewards.map(r=>`<div class="req"><div><b>${esc(r.title)}</b><div class="sm mu">At ${r.stamps_required} stamps · valid ${r.expiry_days} days after earning</div></div><div style="display:flex;gap:8px"><button class="btn line sm" onclick="editReward(${r.id})">Edit</button><button class="btn line sm" onclick="delReward(${r.id})">Remove</button></div></div>`).join('')||'<p class="mu">No rewards yet. Add your first one.</p>'}</div>
-  <div class="rule"><h3>Add a reward</h3><label class="lbl">What does the customer get?</label><input id="rt" maxlength="80" placeholder="e.g. 5% off your total bill"><label class="lbl">Stamps needed (1 to 30)</label><input id="rn" type="number" min="1" max="30">
-  <label class="lbl">Valid for (days)</label><input id="rd" type="number" value="30" min="1" max="365"><button class="btn" onclick="addReward()">Add reward</button></div></div>`;
+const tierSel=(id,v)=>D.tiers.length?`<label class="lbl">Who gets it</label><select id="${id}"><option value="">Everyone</option>${D.tiers.map(t=>`<option value="${t.id}" ${t.id===v?'selected':''}>${bname(t)} members and above</option>`).join('')}</select>`:'';
+/* the rewards page is the card itself: pick a level, then tap any stamp spot to add or change that level's reward there.
+   rwLv = the level's tier id, 0 = Regular. Spots are plain divs on the card, made keyboard-focusable here */
+let rwLv=0;
+const rwTier=()=>D.tiers.find(t=>t.id===rwLv),rwRank=t=>t?D.tiers.indexOf(t)+1:0,rwVis=()=>visibleFor(rwTier()?.min_spend||0);
+const fromWho=r=>{const t=D.tiers.find(x=>x.id===r.tier_id);return t?bname(t)+' members and above':'Everyone'};
+function rewards(){if(!rwTier())rwLv=0;const t=rwTier(),rs=rwVis(),m=D.me,
+    card=stampCard(sampleCard(m,rs,{stamps:0,claims:[],tier:t&&{badge:t.badge,rank:rwRank(t)}}),t?bname(t)+' member':'Regular customer','void').replace(/<div class="slot/g,'<div role="button" tabindex="0" class="slot');
+  return `${D.tiers.length?`<div class="chips" style="margin-bottom:14px"><span class="lbl" style="align-self:center;margin-right:4px">Rewards for</span>${[null,...D.tiers].map(l=>`<button class="chip ${(l?.id||0)===rwLv?'on':''}" onclick="rwLv=${l?.id||0};paint(1)">${l?bname(l)+' members':'Regular customers'}</button>`).join('')}</div>`:''}
+  <div class="g2"><div><div class="page-h" style="padding-top:0"><h3>${t?bname(t)+' members&#39; card':'Your card'}</h3><p class="sm">Tap any stamp spot to add or change its reward.</p></div>
+    <div id="rwc" onclick="rwSpot(event)" onkeydown="if((event.key==='Enter'||event.key===' ')&&event.target.tagName!=='BUTTON'){event.preventDefault();rwSpot(event)}">${card}</div>
+    ${m.card_size<30?`<button class="btn line sm" style="margin-top:12px" onclick="spotSheet(${m.card_size+1})">${ic('plus',20)}Add a reward after stamp ${m.card_size}</button>`:''}</div>
+  <div class="rule"><h3>Rewards on this card</h3>${rs.map(r=>`<div class="req"><div style="display:flex;gap:12px;align-items:center"><span class="spotn">${r.stamps_required}</span>${r.img_ver?`<img class="rthumb" alt="" src="${rewardImg(r)}">`:''}<div><b>${esc(r.title)}</b><div class="sm mu">At ${r.stamps_required} stamps · ${fromWho(r)}</div></div></div><button class="btn line sm" onclick="spotSheet(${r.stamps_required})">Edit</button></div>`).join('')||'<p class="mu">No rewards yet. Tap a stamp spot on the card to add your first one.</p>'}
+    <p class="sm mu" style="margin-top:14px">Your card has as many spots as your biggest reward.${D.tiers.length?' A level&#39;s reward replaces the Everyone reward on the same spot, for that level and higher.':' Add customer levels in the Customer levels tab to give your best customers better rewards.'}</p></div></div>`;
 }
-async function addReward(){try{await api('/api/shop/rewards','POST',{title:$('#rt').value,stamps_required:$('#rn').value,expiry_days:$('#rd').value});toast('Reward added');await refresh(true)}catch(e){toast(e.message)}}
-function editReward(id){const r=D.rewards.find(x=>x.id===id);sheet(`<h2 style="margin-bottom:16px">Edit reward</h2><label class="lbl">Reward</label><input id="et" value="${esc(r.title)}" maxlength="80"><label class="lbl">Stamps needed</label><input id="en" type="number" value="${r.stamps_required}" min="1" max="30"><label class="lbl">Valid for (days)</label><input id="ed" type="number" value="${r.expiry_days}">
-  <p class="sm mu" style="margin-bottom:14px">Rewards customers already earned keep their original text.</p><button class="btn full" onclick="saveReward(${id})">Save</button>`,1)}
-async function saveReward(id){try{await api('/api/shop/rewards/'+id,'PATCH',{title:$('#et').value,stamps_required:$('#en').value,expiry_days:$('#ed').value});closeSheet();toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
+function rwSpot(e){const s=e.target.closest('#rwc .slot');if(s)spotSheet([...$('#rwc').querySelectorAll('.slot')].indexOf(s)+1)}
+/* one spot of the picked level: its own reward opens the editor; a reward it gets from Everyone or a lower level can be replaced for this level */
+function spotSheet(n){const t=rwTier(),r=rwVis().find(x=>x.stamps_required===n);if(r&&(r.tier_id||0)===rwLv)return editReward(r.id);
+  sheet(`<span class="lbl">Stamp ${n} · ${t?bname(t)+' members':'Everyone'}</span><h2 style="margin:4px 0 14px">${r?'Give '+bname(t)+' members a different reward':'Add a reward at stamp '+n}</h2>
+    ${r?`${rewardHero(r,'Now they get ('+fromWho(r)+')')}<p class="sm mu" style="margin:-4px 0 6px">Add one below to replace it for ${bname(t)} members and above, or <a href="#" onclick="editReward(${r.id});return false" style="text-decoration:underline">edit that reward</a> (changes it for everyone who gets it).</p>`:''}
+    <label class="lbl">What does the customer get?</label><input id="rt" maxlength="80" placeholder="e.g. 5% off your total bill">    <p class="sm mu" style="margin-bottom:14px">For: <b>${t?bname(t)+' members and above':'Everyone'}</b>. You can add a picture after saving.</p><button class="btn full" onclick="addReward(${n})">Add reward</button>`,1);$('#rt').focus()}
+function levels(){const T=D.tiers,all=[...D.cust.values()].filter(c=>!c.removed),cnt=t=>{const nx=T.find(x=>x.min_spend>t.min_spend);return all.filter(c=>(c.spend||0)>=t.min_spend&&(!nx||(c.spend||0)<nx.min_spend)).length};
+  return `<div class="rule"><h3>Customer levels</h3><p class="mu" style="margin-bottom:12px">Give your best customers better rewards. A level comes from the customer's <b>total spend</b> at your shop: the bills staff type in when approving a stamp, or with Log purchase in Customers. Customers see their level as a badge on their card, and higher levels get a moving, glowing card header. They never see amounts.</p>
+    <div class="req"><div><b>Regular</b><div class="sm mu">${(k=>k+" customer"+(k===1?"":"s"))(all.length-T.reduce((a,t)=>a+cnt(t),0))} · Everyone${T[0]?` below ${inr(T[0].min_spend)}`:''} · no badge · gets the rewards set to Everyone</div></div></div>
+    ${T.map(t=>`<div class="req"><div>${tierBadge({tier:t})}<div class="sm mu">From ${inr(t.min_spend)} total spend · ${cnt(t)} customer${cnt(t)===1?"":"s"} · ${(k=>k+' own reward'+(k===1?'':'s'))(D.rewards.filter(r=>r.tier_id===t.id).length)}</div></div><div style="display:flex;gap:8px"><button class="btn line sm" onclick="editTier(${t.id})">Edit</button><button class="btn line sm" onclick="delTier(${t.id})">Remove</button></div></div>`).join('')}
+    ${T.length<4?`<button class="btn line sm" style="margin-top:12px" onclick="editTier()">${ic('plus',20)}Add a level</button>`:'<p class="sm mu" style="margin-top:12px">You have the most levels (4).</p>'}
+    <ol class="howto sm mu"><li>Add a level, e.g. <b>Gold</b> from ₹5,000.</li><li>In <a href="#" onclick="go('rewards');return false" style="text-decoration:underline">Rewards</a>, pick <b>Gold members</b> and tap a stamp spot to give them their own reward. It replaces the Everyone reward on that spot, for Gold and higher.</li><li>Check each level's card in <a href="#" onclick="go('preview');return false" style="text-decoration:underline">Card preview</a>.</li></ol></div>`;
+}
+function editTier(id){const used=D.tiers.filter(x=>x.id!==id).map(x=>x.badge),t=D.tiers.find(x=>x.id===id)||{min_spend:'',badge:BADGES.find(b=>!used.includes(b))};
+  sheet(`<h2 style="margin-bottom:6px">${id?'Edit level':'Add a level'}</h2><p class="sm mu" style="margin-bottom:14px">Pick a badge: it is the level's name, and customers see it on their card.</p>
+  <span class="lbl">Badge</span><div id="tb" class="badgepick" role="group" aria-label="Badge">${BADGES.map(b=>`<button type="button" class="tierbadge b-${b}" aria-pressed="${b===t.badge}" data-b="${b}" ${used.includes(b)?'disabled title="Already used by another level"':''} onclick="document.querySelectorAll('#tb button').forEach(x=>x.setAttribute('aria-pressed',x===this))">${ic('trophy',13)}${b[0].toUpperCase()+b.slice(1)} member</button>`).join('')}</div>
+  <label class="lbl">Starts at total spend (₹)</label><input id="tm" inputmode="numeric" autocomplete="off" placeholder="e.g. 5000" value="${t.min_spend}">
+  <p class="sm mu" style="margin-bottom:14px">Changing the amount moves customers up or down straight away.</p><button class="btn full" onclick="saveTier(${id||0})">Save</button>`,1)}
+async function saveTier(id){const m=billVal($('#tm').value);if(!m)return toast('Enter the total spend that starts this level, in whole rupees');
+  try{await api(id?'/api/shop/tiers/'+id:'/api/shop/tiers',id?'PATCH':'POST',{min_spend:m,badge:$('#tb [aria-pressed=true]')?.dataset.b});closeSheet();toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
+async function delTier(id){if(!await ask('Remove this level?','Customers in it get your Everyone rewards and lose the badge.','Remove',1))return;
+  try{await api('/api/shop/tiers/'+id,'DELETE');toast('Level removed');await refresh(true)}catch(e){toast(e.message)}}
+async function addReward(n){try{await api('/api/shop/rewards','POST',{title:$('#rt').value,stamps_required:n,tier_id:rwLv||null});closeSheet();toast('Reward added');await refresh(true)}catch(e){toast(e.message)}}
+function editReward(id){const r=D.rewards.find(x=>x.id===id);sheet(`<h2 style="margin-bottom:16px">Edit reward</h2><label class="lbl">Reward</label><input id="et" value="${esc(r.title)}" maxlength="80"><label class="lbl">Stamps needed</label><input id="en" type="number" value="${r.stamps_required}" min="1" max="30">${tierSel('etier',r.tier_id)}
+  <span class="lbl">Picture (optional, shown to customers)</span><div class="logohead" style="margin:6px 0 14px">${r.img_ver?`<img class="rthumb" style="width:64px;height:64px" alt="Reward picture" src="${rewardImg(r)}">`:`<span class="rthumb" style="width:64px;height:64px;display:grid;place-items:center;border:1.5px dashed var(--line)">${ic('photo',24)}</span>`}
+    <label class="btn line sm" style="cursor:pointer">${ic('upload',20)}${r.img_ver?'Change':'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="upRewardImg(${id},this.files[0])"></label>${r.img_ver?`<button class="btn line sm" onclick="rmRewardImg(${id})">Remove</button>`:''}</div>
+  <p class="sm mu" style="margin-bottom:14px">Rewards customers already earned keep their original text.</p><button class="btn full" onclick="saveReward(${id})">Save</button><button class="btn line full" style="margin-top:10px" onclick="delReward(${id})">Remove reward</button>`,1)}
+async function saveReward(id){try{await api('/api/shop/rewards/'+id,'PATCH',{title:$('#et').value,stamps_required:$('#en').value,...($('#etier')?{tier_id:$('#etier').value||null}:{})});closeSheet();toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
+/* picture: square, shrunk on this device (same as the logo), so only a few KB are uploaded */
+async function upRewardImg(id,f){if(!f)return;try{const b=await shrinkImg(f,320),r=await fetch(`/api/shop/rewards/${id}/image`,{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||'Upload failed');toast('Picture added');await refresh(true);editReward(id)}catch(e){toast(e.message==='The source image cannot be decoded.'?'That image could not be read':e.message)}}
+async function rmRewardImg(id){try{await api(`/api/shop/rewards/${id}/image`,'DELETE');await refresh(true);editReward(id)}catch(e){toast(e.message)}}
+/* preview: the card exactly as customers see it, with sample stamps up to the first reward (so it shows gold).
+   Pick a level to see that level's badge and rewards. Tap a reward to make it glow */
+let pvLv=0;
+const sampleCard=(m,rs,o={})=>({shop_id:m.id,name:m.name,card_size:m.card_size,stamp_icon:m.stamp_icon,stamp_color:m.stamp_color,card_head_color:m.card_head_color,card_body_ver:m.card_body_ver,
+  rewards:rs,stamps:rs[0]?rs[0].stamps_required:0,claims:rs[0]?[{reward_id:rs[0].id}]:[],redeemed:[],pending:false,tier:null,...o});
+function preview(){const m=D.me;if(!D.tiers.some(t=>t.min_spend===pvLv))pvLv=0;const rs=visibleFor(pvLv),t=tierOf(pvLv),c=sampleCard(m,rs,{tier:t&&{badge:t.badge,rank:D.tiers.indexOf(t)+1}}),next=rs.find(r=>r.stamps_required>c.stamps)||rs[0];
+  return `${D.tiers.length?`<div class="chips" style="margin-bottom:14px"><span class="lbl" style="align-self:center;margin-right:4px">Show the card of</span>${[{min_spend:0},...D.tiers].map(l=>`<button class="chip ${pvLv===l.min_spend?'on':''}" onclick="pvLv=${l.min_spend};paint(1)">${l.badge?bname(l):'Regular'}</button>`).join('')}</div>`:''}
+    <div class="g2"><div><div class="page-h" style="padding-top:0"><h3>How ${t?bname(t)+' members':'customers'} see your card</h3><p class="sm">Sample stamps up to the first reward. Tap a reward to see it glow.</p></div><div id="pv">${stampCard(c,'Your customer','pvTap')}</div></div>
+    <div class="rule"><h3>Rewards on this card</h3>${rs.length?`<div id="pvinfo" style="margin:10px 0 14px">${rewardHero(next,'Next reward')}</div>
+    <div class="chips">${rs.map(r=>`<button class="chip" onclick="pvTap(0,${r.id})">${esc(r.title)} · ${r.stamps_required}</button>`).join('')}</div>`:`<p class="mu" style="margin-bottom:12px">No rewards yet, so the card shows ${m.card_size} plain spots.</p><button class="btn sm" onclick="go('rewards')">Add a reward</button>`}
+    <p class="sm mu" style="margin-top:14px">Change the card colour, pictures and stamp in <a href="#" onclick="stab='card';go('settings');return false" style="text-decoration:underline">Settings → Card design</a>, reward pictures in Rewards (tap a reward).</p></div></div>`}
+function pvTap(_,rid,b){const r=D.rewards.find(x=>x.id===rid);if(!r)return;glowSlot(b||$(`#pv [data-r="${rid}"]`));
+  $('#pvinfo').innerHTML=rewardHero(r,`At ${r.stamps_required} stamps`)}
 async function delReward(id){if(!await ask('Remove this reward?','Rewards customers already earned stay valid.','Remove',1))return;try{await api('/api/shop/rewards/'+id,'DELETE');await refresh(true)}catch(e){toast(e.message)}}
 
-/* ---------- winners: earned rewards to redeem (tap, or scan the customer's reward QR) ---------- */
+/* ---------- winners: earned rewards to redeem. Mark redeemed is only sent after 4 s, so Undo costs nothing ---------- */
 const nameOf=id=>{const c=D.cust.get(id);return c?[c.name,c.phone]:['Deleted customer','']};
 function winners(){
-  return `<div class="rule"><div class="row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px"><h3>Rewards to redeem</h3>${D.me.paused?'':`<button class="btn sm" onclick="scanReward()">${ic('scan',20)}Scan reward QR</button>`}</div><input id="wq" placeholder="Search by name, phone or redeem code" value="${esc(wq)}" oninput="wq=this.value.toLowerCase();wshow=100;$('#wl').innerHTML=wrows()"><div id="wl">${wrows()}</div></div>`;
+  return `<div class="rule"><div class="row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px"><h3>Rewards to redeem</h3></div><input id="wq" placeholder="Search by name, phone or redeem code" value="${esc(wq)}" oninput="wq=this.value.toLowerCase();wshow=100;$('#wl').innerHTML=wrows()"><div id="wl">${wrows()}</div></div>`;
 }
 function wrows(){
-  const now=Date.now(),live=l=>l.status==='earned'&&new Date(l.expires_at)>now;
+  const live=l=>l.status==='earned';
   const rows=[...D.claims.values()].filter(l=>{const[n,p]=nameOf(l.customer_id);return !wq||(n+(p||'')+l.code+l.title).toLowerCase().includes(wq)}).sort((a,b)=>(live(b)-live(a))||b.earned_at.localeCompare(a.earned_at));
   return rows.length?`<div style="overflow:auto"><table><tr><th>Code</th><th>Reward</th><th>Customer</th><th>Status</th><th></th></tr>${rows.slice(0,wshow).map(l=>{const ok=live(l),[n,p]=nameOf(l.customer_id);return `<tr><td class="mono" style="font-size:20px">${esc(l.code||'-')}</td><td>${esc(l.title)}</td><td>${esc(n)}<div class="sm mu">${fmtPhone(p)}</div></td>
-    <td>${ok?`<span class="tag ${daysLeft(l.expires_at)<=3?'warn':'red'}">Expires ${fmtDate(l.expires_at)}</span>`:l.status==='redeemed'?`<span class="tag">Redeemed ${fmtTime(l.redeemed_at)}</span>`:'<span class="tag">Expired</span>'}</td><td>${ok&&!D.me.paused?`<button class="btn sm" onclick="redeem(${l.id})">Mark redeemed</button>`:''}</td></tr>`}).join('')}</table></div>`
+    <td>${ok?`<span class="tag red">Ready since ${fmtDate(l.earned_at)}</span>`:`<span class="tag">Redeemed ${fmtTime(l.redeemed_at)}</span>`}</td><td>${ok&&!D.me.paused?(redeeming.has(l.id)?`<button class="btn line sm" onclick="undoRedeem(${l.id})">${ic('arrow-back-up',20)}Undo</button>`:`<button class="btn sm" onclick="redeem(${l.id})">Mark redeemed</button>`):''}</td></tr>`}).join('')}</table></div>`
     +(rows.length>wshow?`<p style="text-align:center;margin-top:14px"><button class="btn line" onclick="wshow+=200;$('#wl').innerHTML=wrows()">Show more (${rows.length-wshow} left)</button></p>`:''):'<div class="empty"><b>Nothing here yet</b>Earned rewards show up here.</div>';
 }
-async function redeem(id,code){try{await api(`/api/shop/claims/${id}/redeem`,'POST',code?{code}:undefined);toast('Marked as redeemed')}catch(e){toast(e.message)}await refresh(true)}
-function scanReward(){scanCamera(async t=>{
-  const m=String(t).match(/^SWR:(\d+)\.(\d{4})$/),l=m&&D.claims.get(+m[1]);
-  if(!m)return toast('That is not a reward QR');if(!l)return toast('This reward is not from your shop');
-  if(l.status!=='earned'||new Date(l.expires_at)<Date.now())return toast(l.status==='redeemed'?'Already redeemed':'This reward has expired');
-  const[n]=nameOf(l.customer_id);if(await ask(`Redeem "${l.title}"?`,`For ${n}. Code ${m[2]}.`,'Mark redeemed'))redeem(l.id,m[2]);
-},()=>toast('Could not open the camera. Search the code instead.'))}
+const redeeming=new Map();
+const wpaint=()=>{if($('#wl'))$('#wl').innerHTML=wrows()};
+function redeem(id){if(redeeming.has(id))return;
+  redeeming.set(id,setTimeout(()=>sendRedeem(id),4e3));wpaint();toast('Marked as redeemed. Tap Undo within 4 seconds to cancel.')}
+function undoRedeem(id){clearTimeout(redeeming.get(id));redeeming.delete(id);wpaint();toast('Cancelled. The reward was not redeemed.')}
+async function sendRedeem(id){redeeming.delete(id);try{await api(`/api/shop/claims/${id}/redeem`,'POST')}catch(e){toast(e.message)}await refresh(true)}
+// leaving the page inside the 4 s still sends the redeem
+addEventListener('pagehide',()=>{for(const[id,t]of redeeming){clearTimeout(t);navigator.sendBeacon(`/api/shop/claims/${id}/redeem`,new Blob(['{}'],{type:'application/json'}))}redeeming.clear()});
 
 /* ---------- settings: QR · Shop profile · Account ---------- */
 function settings(){
-  const m=D.me;
-  const sub=`<div class="subtabs">${[['qr','QR code'],['profile','Shop profile'],['account','Account']].map(([k,l])=>`<button class="chip ${stab===k?'on':''}" onclick="stab='${k}';paint(1)">${l}</button>`).join('')}</div>`;
+  const m=D.me;inkC=/^#[0-9a-f]{6}$/i.test(m.stamp_color||'')?m.stamp_color:'';
+  const sub=`<div class="subtabs">${[['qr','QR code'],['profile','Shop profile'],['card','Card design'],['account','Account']].map(([k,l])=>`<button class="chip ${stab===k?'on':''}" onclick="stab='${k}';paint(1)">${l}</button>`).join('')}</div>`;
   if(stab==='qr')return sub+`<div class="g2"><div class="rule" style="text-align:center"><h3 style="text-align:left">Your QR code</h3><div id="qrimg" class="qrbox" style="max-width:280px"></div><div class="lbl" style="margin-top:6px">Shop code</div><div class="mono" style="font-size:40px;letter-spacing:.14em">${esc(m.code)}</div>
     <p class="sm mu" style="word-break:break-all;margin:8px 0 14px">${esc(m.scan_url)}</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn line sm" onclick="copyLink()">${ic('copy',20)}Copy link</button><button class="btn line sm" onclick="dlQR()">${ic('download',20)}Download</button><button class="btn sm" onclick="printQR()">${ic('printer',20)}Print poster</button></div>
     <p class="sm mu" style="margin-top:14px">Display at your counter. Customers scan it after paying: new customers sign up, returning ones get their stamp request sent straight away.</p></div>
     <div class="rule"><h3>Alerts</h3><p class="mu" style="margin-bottom:14px">Get a ring on this phone or computer when a customer asks for a stamp, even when the dashboard is in the background.</p><button class="btn line" onclick="enableAlerts()">${ic('bell',20)}Turn on alerts on this device</button></div></div>`;
+  if(stab==='card')return sub+cardDesign(m);
   if(stab==='profile')return sub+`<div class="g2"><div class="rule"><h3>Shop details</h3>
     <span class="lbl">Logo (shown on customer cards)</span><div class="logohead" style="margin-bottom:14px">${m.logo_ver?`<img class="logo" style="width:64px;height:64px" alt="Shop logo" src="/api/logo/${m.id}?v=${m.logo_ver}">`:`<span class="logo" style="width:64px;height:64px;display:grid;place-items:center;border:1.5px dashed var(--line)">${ic('photo',24)}</span>`}
       <label class="btn line sm" style="cursor:pointer">${ic('upload',20)}${m.logo_ver?'Change':'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="upLogo(this.files[0])"></label>${m.logo_ver?`<button class="btn line sm" onclick="rmLogo()">Remove</button>`:''}</div>
@@ -309,7 +409,7 @@ function settings(){
     <label class="lbl">Opening hours (shown to customers)</label><input id="sh" placeholder="10 AM - 10 PM" value="${esc(m.hours||'')}">
     <label class="lbl">Google review link</label><input id="rv" placeholder="https://g.page/r/..." value="${esc(m.review_url||'')}"><p class="field-help" style="margin-top:-8px">Google Business Profile → Ask for reviews → copy the link. Customers see a "Review on Google" button.</p>
     <label class="lbl">Instagram username</label><input id="ig" placeholder="yourshop" value="${esc(m.instagram||'')}"><label class="lbl">WhatsApp number</label><input id="wa" inputmode="numeric" placeholder="98765 43210" value="${esc((m.whatsapp||'').replace(/^91(?=\d{10}$)/,''))}"></div>
-    <div class="rule"><h3>Card and stamps</h3><p class="field-help">Your card has <b>${m.card_size}</b> stamps: the same as your biggest reward. Change it in Rewards.</p><span class="lbl">Stamp design (what customers see on their card)</span><div class="glyphpick" id="gp" role="group" aria-label="Stamp design">${STAMP_NAMES.map((g,i)=>`<button type="button" aria-pressed="${g===(m.stamp_icon||'star')}" aria-label="${g}" data-g="${g}" onclick="pickG(this)">${stampImg(g,i)}</button>`).join('')}</div>
+    <div class="rule"><h3>Stamps</h3><p class="field-help">Your card has <b>${m.card_size}</b> stamps: the same as your biggest reward. Change it in Rewards. The stamp design, colours and pictures are in <a href="#" onclick="stab='card';paint(1);return false" style="text-decoration:underline">Card design</a>.</p>
     <label class="chk"><input type="checkbox" id="aa" ${m.auto_approve?'checked':''}>Auto-approve stamps (no staff tap needed)</label>
     <label class="chk" style="margin-bottom:18px"><input type="checkbox" id="mm" ${m.multi_per_day?'checked':''}>Allow more than one stamp per customer per day</label>
     <button class="btn" onclick="save()">Save settings</button>
@@ -320,20 +420,70 @@ function settings(){
     <button class="btn" onclick="chPw()">${ic('lock',20)}Change password</button><p class="sm mu" style="margin-top:10px">Changing it signs out your other devices.</p></div>
     <div class="rule"><h3>Devices</h3><p class="mu" style="margin-bottom:12px">Lost a phone, or someone else knows your password? Sign out everywhere except this device (takes effect within an hour).</p><button class="btn line" onclick="logoutAll()">${ic('devices',20)}Log out all other devices</button></div></div>`;
 }
-function pickG(b){document.querySelectorAll('#gp button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+/* ---- card design: stamp, stamp colour, header colour, header and background pictures. Pictures save as soon as they are picked ---- */
+const HEAD0='#17283a',HEADS=[['','Navy (default)'],['#7a1f3d','Maroon'],['#1e5631','Forest'],['#0b6e6e','Teal'],['#3b2a20','Coffee'],['#4a2c6f','Plum'],['#111111','Black'],['#f3e3c3','Cream']];
+let headC='';
+const cdCard=()=>stampCard(sampleCard(D.me,visibleFor(0),{stamp_icon:($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g||D.me.stamp_icon,stamp_color:inkC,card_head_color:headC}),'Your customer','glowOnly');
+const glowOnly=(_,__,b)=>glowSlot(b);
+const cdRepaint=()=>{if(!$('#cdpv'))return;$('#cdpv').innerHTML=cdCard();$('#pats-body').innerHTML=patBtns('body')}; // patterns follow the colours being picked
+const picRow=(kind,label,help)=>{const v=D.me.card_body_ver;return `<span class="lbl">${label}</span><div class="logohead" style="margin:6px 0 4px">${v?`<img class="cimg ${kind}" alt="" src="/api/card-img/${D.me.id}/${kind}?v=${v}">`:`<span class="cimg ${kind}" style="display:grid;place-items:center;border:1.5px dashed var(--line)">${ic('photo',24)}</span>`}
+    <label class="btn line sm" style="cursor:pointer">${ic('upload',20)}${v?'Change':'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="upCardImg('${kind}',this.files[0])"></label>${v?`<button class="btn line sm" onclick="rmCardImg('${kind}')">Remove</button>`:''}</div><p class="field-help">${help}</p>
+    <span class="sm mu">Or pick a ready-made pattern:</span><div class="pats" id="pats-${kind}" role="group" aria-label="Ready-made patterns">${patBtns(kind)}</div>`};
+/* ---- ready-made patterns. Drawn here in the shop's own colours (header colour, or stamp colour for the background),
+   then saved exactly like an uploaded picture, so the server needs nothing new. Background only: the header is always triangles (CSS). Seeded, so the saved one matches the thumbnail ---- */
+const PATS=[['dots','Dots'],['stripes','Stripes'],['grid','Grid'],['waves','Waves'],['confetti','Confetti'],['tiles','Triangles']];
+const PSIZE={body:[640,640]};
+const patCol=()=>['#fbf8f3',(inkC||INK0)+'b3'];
+function drawPat(k,kind){const[w,h]=PSIZE[kind],[base,fg]=patCol(kind),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  g.fillStyle=base;g.fillRect(0,0,w,h);g.fillStyle=g.strokeStyle=fg;let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  ({dots(){for(let y=0,r=0;y<h+30;y+=30,r++)for(let x=r%2*15;x<w+30;x+=30){g.beginPath();g.arc(x,y,4.5,0,7);g.fill()}},
+    stripes(){g.lineWidth=9;for(let x=-h;x<w+h;x+=30){g.beginPath();g.moveTo(x,0);g.lineTo(x+h,h);g.stroke()}},
+    grid(){for(let x=0;x<=w;x+=32)g.fillRect(x,0,2,h);for(let y=0;y<=h;y+=32)g.fillRect(0,y,w,2)},
+    waves(){g.lineWidth=3;for(let y=-10;y<h+30;y+=26){g.beginPath();for(let x=0;x<=w;x+=6)g.lineTo(x,y+Math.sin(x/22)*7);g.stroke()}},
+    confetti(){for(let i=0;i<w*h/900;i++){g.save();g.translate(rnd()*w,rnd()*h);g.rotate(rnd()*6.3);g.globalAlpha=.5+rnd()*.5;if(rnd()<.5)g.fillRect(-7,-2.5,14,5);else{g.beginPath();g.arc(0,0,3.5,0,7);g.fill()}g.restore()}},
+    tiles(){const t=40;for(let y=0,r=0;y<h+t;y+=t,r++)for(let x=-t,i=0;x<w+t;x+=t,i++){const o=r%2*t/2;g.globalAlpha=(i+r)%3?.4:1;g.beginPath();g.moveTo(x+o,y);g.lineTo(x+t+o,y);g.lineTo(x+t/2+o,y+t);g.closePath();g.fill()}}})[k]();
+  return c}
+// thumbnails show a 2.5x close-up of the real pattern, so they look like the card does
+const patBtns=kind=>PATS.map(([k,l])=>{const c=drawPat(k,kind),t=document.createElement('canvas');t.width=t.height=56;
+  t.getContext('2d').drawImage(c,0,0,t.width*2.5,t.height*2.5,0,0,t.width,t.height);return `<button type="button" aria-label="Use the ${l} pattern" onclick="usePat('${kind}','${k}')"><img alt="" src="${t.toDataURL()}"><span>${l}</span></button>`}).join('');
+async function usePat(kind,k){upCardImg(kind,await new Promise(r=>drawPat(k,kind).toBlob(r,'image/png')))}
+function cardDesign(m){headC=hexOk(m.card_head_color)?m.card_head_color:'';
+  return `<div class="g2"><div class="rule"><h3>Card design</h3>
+    <span class="lbl">Stamp design</span><div class="glyphpick" id="gp" role="group" aria-label="Stamp design" style="${inkC?`--stamp:${inkC}`:''}">${STAMP_NAMES.map((g,i)=>`<button type="button" aria-pressed="${g===(m.stamp_icon||'star')}" aria-label="${g}" data-g="${g}" onclick="pickG(this)">${stampImg(g,i)}</button>`).join('')}</div>
+    <span class="lbl">Stamp colour</span><div class="colorpick" id="cp" role="group" aria-label="Stamp colour">${INKS.map(([v,l])=>`<button type="button" aria-label="${l}" title="${l}" aria-pressed="${v===inkC}" data-c="${v}" style="background:${v||INK0}" onclick="pickC(this.dataset.c)"></button>`).join('')}
+      <label class="sm mu" style="display:inline-flex;align-items:center;gap:8px">Any colour <input type="color" id="cpi" value="${inkC||INK0}" oninput="pickC(this.value)"></label></div>
+    <span class="lbl">Header colour</span><div class="colorpick" id="hp" role="group" aria-label="Header colour">${HEADS.map(([v,l])=>`<button type="button" aria-label="${l}" title="${l}" aria-pressed="${v===headC}" data-c="${v}" style="background:${v||HEAD0}" onclick="pickH(this.dataset.c)"></button>`).join('')}
+      <label class="sm mu" style="display:inline-flex;align-items:center;gap:8px">Any colour <input type="color" id="hpi" value="${headC||HEAD0}" oninput="pickH(this.value)"></label></div>
+    <button class="btn" style="margin-bottom:22px" onclick="saveCard()">Save design</button>
+    <p class="field-help" style="margin:-12px 0 18px">The header always has a triangle pattern in your header colour. For customers on a higher level the triangles move, glow and shine, more at each level: see it in <a href="#" onclick="go('preview');return false" style="text-decoration:underline">Card preview</a>.</p>
+    ${picRow('body','Card background picture (optional)','A soft pattern or texture works best. It is faded so the stamps stay clear. Patterns use your stamp colour.')}
+    <p class="sm mu">Pictures save as soon as you pick them. Keep gold and green for rewards: customers see gold when a reward is ready and green once it is used.</p></div>
+    <div><div class="page-h" style="padding-top:0"><h3>Live preview</h3><p class="sm">Updates as you pick. Customers see it after you save.</p></div><div id="cdpv">${cdCard()}</div></div></div>`}
+function pickH(v){v=v===HEAD0?'':String(v).toLowerCase();headC=v;$('#hpi').value=v||HEAD0;document.querySelectorAll('#hp button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===v));cdRepaint()}
+async function saveCard(){try{await api('/api/shop/settings','PATCH',{stamp_icon:($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g,stamp_color:inkC,card_head_color:headC});toast('Card design saved');await refresh(true)}catch(e){toast(e.message)}}
+async function upCardImg(kind,f){if(!f)return;try{const b=await shrinkImg(f,640,640,110e3),
+    r=await fetch('/api/shop/card-image/'+kind,{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Upload failed');
+  D.me.card_body_ver=d.ver;saveCache();toast('Picture saved');paint(1)}catch(e){toast(e.message==='The source image cannot be decoded.'?'That image could not be read':e.message)}}
+async function rmCardImg(kind){if(!await ask('Remove this picture?','',"Remove",1))return;try{await api('/api/shop/card-image/'+kind,'DELETE');D.me.card_body_ver=0;saveCache();paint(1)}catch(e){toast(e.message)}}
+function pickG(b){document.querySelectorAll('#gp button').forEach(x=>x.setAttribute('aria-pressed',x===b));cdRepaint()}
+/* stamp colour: '' = the default blue. Gold and green are left out: on the customer card they mean "reward ready" and "redeemed" */
+const INK0='#1b3a9b',INKS=[['','Blue (default)'],['#c92a2a','Red'],['#d6336c','Pink'],['#a61e4d','Berry'],['#7048e8','Purple'],['#e8590c','Orange'],['#7a4a21','Brown'],['#212529','Black']];
+let inkC='';
+function pickC(v){v=v===INK0?'':String(v).toLowerCase();inkC=v;$('#gp').style.setProperty('--stamp',v||INK0);$('#cpi').value=v||INK0;
+  document.querySelectorAll('#cp button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===v));cdRepaint()}
 async function save(){
   const aa=$('#aa').checked;
   if(aa!==D.me.auto_approve&&!await ask(aa?'Turn on auto-approve?':'Turn off auto-approve?',aa?'Every stamp request is approved at once, without staff checking the customer is in the shop. Anyone with your QR code or shop code can collect stamps.':'Each stamp request will wait for staff to approve it.',aa?'Yes, auto-approve':'Turn off'))return;
-  try{await api('/api/shop/settings','PATCH',{name:$('#sn').value,phone:$('#sp').value,address:$('#sa').value,hours:$('#sh').value,review_url:$('#rv').value,instagram:$('#ig').value,whatsapp:$('#wa').value,stamp_icon:($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g,auto_approve:aa,multi_per_day:$('#mm').checked});toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
+  try{await api('/api/shop/settings','PATCH',{name:$('#sn').value,phone:$('#sp').value,address:$('#sa').value,hours:$('#sh').value,review_url:$('#rv').value,instagram:$('#ig').value,whatsapp:$('#wa').value,auto_approve:aa,multi_per_day:$('#mm').checked});toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
 async function setPaused(p){
   if(p&&!await ask('Pause your loyalty program?','Customers cannot collect stamps or redeem rewards until you resume. Requests waiting now are closed. Stamps and rewards are kept.','Pause program',1))return;
   try{await api('/api/shop/pause','POST',{paused:p});toast(p?'Program paused':'Program resumed');await refresh(true);live()}catch(e){toast(e.message)}}
-/* logo: shrunk to 256 px on this device, so only a few KB are uploaded and the server never processes images */
+/* pictures are shrunk and cropped to w×h on this device, so only a few KB are uploaded and the server never processes images */
+async function shrinkImg(f,w,h=w,max=58e3){const im=new Image();im.src=URL.createObjectURL(f);await im.decode();const c=document.createElement('canvas'),k=Math.min(im.width/w,im.height/h);c.width=w;c.height=h;
+  c.getContext('2d').drawImage(im,(im.width-w*k)/2,(im.height-h*k)/2,w*k,h*k,0,0,w,h);URL.revokeObjectURL(im.src);
+  let b=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!b||b.type!=='image/webp'||b.size>max)b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return b}
 async function upLogo(f){if(!f)return;try{
-  const im=new Image();im.src=URL.createObjectURL(f);await im.decode();const s=256,c=document.createElement('canvas'),k=Math.min(im.width,im.height);c.width=c.height=s;
-  c.getContext('2d').drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,s,s);URL.revokeObjectURL(im.src);
-  let b=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!b||b.type!=='image/webp'||b.size>58e3)b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));
-  const r=await fetch('/api/shop/logo',{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Upload failed');
+  const b=await shrinkImg(f,256),r=await fetch('/api/shop/logo',{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Upload failed');
   D.me.logo_ver=d.logo_ver;saveCache();toast('Logo updated');paint(1);
 }catch(e){toast(e.message==='The source image cannot be decoded.'?'That image could not be read':e.message)}}
 async function rmLogo(){if(!await ask('Remove your logo?','',"Remove",1))return;try{await api('/api/shop/logo','DELETE');D.me.logo_ver=0;saveCache();paint(1)}catch(e){toast(e.message)}}
@@ -345,14 +495,54 @@ const markQR=()=>{store.set('qr'+D.me.id,1)};
 async function drawQR(){try{$('#qrimg').innerHTML=await qrSvg(D.me.scan_url,260)}catch(e){$('#qrimg').textContent=e.message}}
 function copyLink(){navigator.clipboard.writeText(D.me.scan_url).then(()=>{markQR();toast('Link copied')})}
 async function dlQR(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await qrSvg(D.me.scan_url,1024)],{type:'image/svg+xml'}));a.download=D.me.slug+'-qr.svg';a.click();markQR()}
-async function printQR(){const m=D.me,svg=await qrSvg(m.scan_url,420),w=open('');if(!w)return toast('Allow pop-ups to print');markQR();
-  w.document.write(`<title>${esc(m.name)} QR</title><body style="text-align:center;font-family:Arial,sans-serif;padding:40px"><h1 style="font-size:54px">${esc(m.name)}</h1><h2>Scan to collect stamps</h2>${svg}<p style="font-size:26px;letter-spacing:.15em">Or enter code <b>${esc(m.code)}</b></p>`);w.document.close();setTimeout(()=>w.print(),400)}
+/* ---- counter poster (A4): the shop's own card on a phone, the QR in a gold frame, the shop code, three reasons to join.
+   Built from the shop's data on this device; the real card renderer draws the phone screen ---- */
+function posterHtml(m,qr){const host=location.host,hd=m.name.length>22?'26pt':m.name.length>12?'32pt':'40pt',nm=m.name.length>26?'24pt':m.name.length>16?'32pt':'40pt',
+  contact=[m.address,m.instagram&&'@'+m.instagram,m.phone].filter(Boolean).map(esc).join('  ·  ');
+  return `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(m.name)} · poster</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/app.css?v=20261128">
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#0d0d10}
+body{display:grid;place-items:center;padding:12px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pst{width:210mm;height:297mm;position:relative;overflow:hidden;color:#fff;font-family:Montserrat,"Segoe UI",Arial,sans-serif;text-align:center;
+  background:radial-gradient(60% 40% at 18% 50%,rgba(201,161,91,.20),transparent 70%),radial-gradient(55% 35% at 100% 0%,rgba(201,161,91,.30),transparent 70%),radial-gradient(50% 30% at 0% 100%,rgba(201,161,91,.16),transparent 70%),linear-gradient(160deg,#25252a,#141417 55%,#1d1a16);
+  padding:22mm 16mm 14mm;display:flex;flex-direction:column}
+.eye{font-weight:500;font-size:13pt;letter-spacing:.42em;color:#D4AF6A;text-transform:uppercase}
+h1{font-weight:700;font-size:${hd};line-height:1.08;margin:6mm 0 4mm;text-shadow:0 3px 14px rgba(0,0,0,.5)}
+.sub{font-weight:400;font-size:15pt;color:#C9C9CE;margin:0}
+.mid{flex:1;display:flex;align-items:center;justify-content:center;margin:8mm 0 4mm}
+  .qrw{flex:1;display:flex;flex-direction:column;align-items:center}
+.frame{position:relative;padding:6mm;border:.6mm dotted rgba(227,194,122,.85);border-radius:5mm;box-shadow:0 0 14mm rgba(201,161,91,.35),inset 0 0 10mm rgba(201,161,91,.12)}
+.cn{position:absolute;width:13mm;height:13mm;border:.8mm solid #D4AF6A}.tl{top:2.4mm;left:2.4mm;border-width:.8mm 0 0 .8mm;border-top-left-radius:3mm}.tr{top:2.4mm;right:2.4mm;border-width:.8mm .8mm 0 0;border-top-right-radius:3mm}.bl{bottom:2.4mm;left:2.4mm;border-width:0 0 .8mm .8mm;border-bottom-left-radius:3mm}.br{bottom:2.4mm;right:2.4mm;border-width:0 .8mm .8mm 0;border-bottom-right-radius:3mm}
+.tile{background:#fff;border-radius:3mm;padding:3.5mm;width:84mm;height:84mm}.tile svg{width:100%;height:100%;display:block}
+.pill{margin-top:6mm;display:inline-flex;align-items:center;gap:3mm;padding:2.6mm 6mm;border-radius:20mm;background:rgba(255,255,255,.08);border:.3mm solid rgba(255,255,255,.25);font-weight:700;font-size:12pt;letter-spacing:.06em}
+.jc{margin:3.5mm 0 0;font-size:10.5pt;color:#C9C9CE;max-width:80mm}.jc b{color:#E3C27A;font-weight:700;letter-spacing:.2em;font-size:13pt}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;margin:4mm 0 8mm}
+.feat .ic{color:#D4AF6A;width:15mm;height:15mm;stroke-width:1.3}.feat h3{font-weight:700;font-size:14pt;margin:3mm 0 1.5mm;letter-spacing:.02em}.feat p{margin:0;font-size:10.5pt;color:#B5B5BB;line-height:1.35}
+.brand{display:flex;align-items:center;justify-content:center;gap:4mm}.brand img{width:14mm;height:14mm;border-radius:50%;object-fit:cover;border:.5mm solid #D4AF6A}
+.brand b{font-weight:800;font-size:${nm};letter-spacing:.03em;text-transform:uppercase;background:linear-gradient(180deg,#F1D79A,#C9A15B);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ct{margin-top:2mm;font-size:11pt;color:#A9A9AF}.pw{position:absolute;right:8mm;bottom:5mm;font-size:7.5pt;color:#6f6f76;letter-spacing:.08em}
+@media print{body{padding:0;background:none}}
+</style></head><body><div class="pst">
+<div class="eye">Join the ${esc(m.name)} club</div><h1>Exclusive ${esc(m.name)} Club</h1><p class="sub">Scan to collect stamps.</p>
+<div class="mid">
+  <div class="qrw"><div class="frame"><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i><div class="tile">${qr}</div></div><div class="pill">SCAN TO JOIN NOW ${ic('qrcode',22)}</div>
+  <p class="jc">No app needed. Or open <b style="letter-spacing:0;font-size:10.5pt">${esc(host)}</b> and enter code <b>${esc(m.code)}</b></p></div></div>
+<div class="feat"><div>${ic('gift')}<h3>EARN STAMPS</h3><p>A stamp on every visit</p></div>
+  <div>${ic('trophy')}<h3>UNLOCK REWARDS</h3><p>Free treats as your stamps add up</p></div>
+  <div>${ic('devices')}<h3>GO DIGITAL</h3><p>No paper cards, always on your phone</p></div></div>
+<div class="brand">${m.logo_ver?`<img alt="" src="/api/logo/${m.id}?v=${m.logo_ver}">`:''}<b>${esc(m.name)}</b></div>${contact?`<div class="ct">${contact}</div>`:''}
+<div class="pw">Powered by ${esc(BRAND)}</div></div></body></html>`}
+async function printQR(){const w=open('');if(!w)return toast('Allow pop-ups to print');markQR(); // opened first: browsers block pop-ups opened after an await
+  w.document.write(posterHtml(D.me,await qrSvg(D.me.scan_url,600)));w.document.close();
+  // print once fonts and pictures have loaded, so the poster never prints half-drawn
+  await new Promise(r=>w.document.readyState==='complete'?r():w.addEventListener('load',r));await w.document.fonts?.ready;setTimeout(()=>w.print(),300)}
 async function signOut(){await api('/api/shop/logout','POST').catch(()=>{});store.del(CACHE);store.del('pushsent');D=null;authView()}
 
 /* ---------- boot ---------- */
 async function boot(){
   const c=store.get(CACHE);
-  if(c?.me){D={me:c.me,rewards:c.rewards,pending:[],cust:new Map(c.cust.map(x=>[x.id,x])),claims:new Map(c.claims.map(x=>[x.id,x])),c:c.c,l:c.l};paint()} // instant first paint
+  if(c?.me){D={me:c.me,rewards:c.rewards,tiers:c.tiers||[],pending:[],cust:new Map(c.cust.map(x=>[x.id,x])),claims:new Map(c.claims.map(x=>[x.id,x])),c:c.c,l:c.l};paint()} // instant first paint
   try{await sync(true)}catch(e){if(e.status===401||!D){store.del(CACHE);return authView()}return toast('Offline: showing saved data')}
   paint(true);live();enableAlerts(true);
 }

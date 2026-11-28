@@ -21,20 +21,33 @@ const shops={
       and ($3='' or s.status=$3 or ($3='paused' and s.paused) or ($3='auto' and s.auto_approve)) order by s.id desc`,[search,like(search),filter],offset),
   // read-only "view as shop": everything the shop sees, without creating a shop session
   async get(q,id){
-    const[s]=await q(`select id,name,slug,code,email,phone,address,hours,plan,status,status_reason,paused,auto_approve,multi_per_day,card_size,stamp_icon,review_url,instagram,whatsapp,created_at,
+    const[s]=await q(`select id,name,slug,code,email,phone,address,hours,plan,status,status_reason,paused,auto_approve,multi_per_day,card_size,stamp_icon,stamp_color,card_head_color,review_url,instagram,whatsapp,created_at,
+      (select coalesce(sum(spend),0) from cards k where k.shop_id=$1 and k.removed_at is null)::bigint total_spend_logged,
+      (select count(*) from reward_tiers t where t.shop_id=$1)::int levels,wa_templates is not null custom_whatsapp_templates,
       (select count(*) from cards k where k.shop_id=$1 and k.removed_at is null)::int customers,
       (select count(*) from stamp_requests r where r.shop_id=$1 and r.status='pending')::int pending,
       (select count(*) from shop_staff t where t.shop_id=$1)::int staff from shops where id=$1`,[id]);
     if(!s)return null;
-    const[rewards,days,reqs,resets]=await Promise.all([
-      q('select title,stamps_required,expiry_days,active from rewards where shop_id=$1 order by active desc,stamps_required',[id]),
-      q('select day,stamps,new_customers,earned,redeemed from shop_days where shop_id=$1 order by day desc limit 30',[id]),
+    const[rewards,days,reqs,resets,tiers,bills,[look]]=await Promise.all([
+      q(`select w.title,w.stamps_required,w.active,initcap(t.badge) level,case when w.img_ver>0 then '/api/reward-img/'||w.id||'?v='||w.img_ver end picture
+        from rewards w left join reward_tiers t on t.id=w.tier_id where w.shop_id=$1 order by w.active desc,w.stamps_required`,[id]),
+      q('select day,stamps,new_customers,earned,redeemed,sales from shop_days where shop_id=$1 order by day desc limit 30',[id]),
       q(`select r.id,r.created_at,r.status,r.decided_at,c.id customer_id,c.name,c.phone from stamp_requests r left join customers c on c.id=r.customer_id where r.shop_id=$1 order by r.id desc limit 50`,[id]),
-      q('select ref,status,requested_at,resolved_at from password_resets where shop_id=$1 order by id desc limit 10',[id])]);
+      q('select ref,status,requested_at,resolved_at from password_resets where shop_id=$1 order by id desc limit 10',[id]),
+      q('select initcap(t.badge) name,t.min_spend,t.badge,(select count(*) from cards k where k.shop_id=$1 and k.removed_at is null and k.spend>=t.min_spend)::int customers_at_or_above from reward_tiers t where t.shop_id=$1 order by t.min_spend',[id]),
+      q('select p.created_at,p.amount,c.id customer_id,c.name from purchases p left join customers c on c.id=p.customer_id where p.shop_id=$1 order by p.id desc limit 50',[id]),
+      q('select logo_ver,card_head_ver,card_body_ver,wa_templates from shops where id=$1',[id])]);
+    // every picture customers see, as links to the live site, so an admin can check them
+    const pics=[['Logo',look.logo_ver&&`/api/logo/${id}?v=${look.logo_ver}`],['Card header',look.card_head_ver&&`/api/card-img/${id}/head?v=${look.card_head_ver}`],['Card background',look.card_body_ver&&`/api/card-img/${id}/body?v=${look.card_body_ver}`],
+      ...rewards.filter(r=>r.picture).map(r=>['Reward: '+r.title,r.picture])].filter(p=>p[1]).map(([what,url])=>({what,url}));
     reqs.forEach(r=>r.phone=mask(r.phone));
     return{title:s.name,row:s,fields:s,sections:[
-      {title:'Rewards',cols:[['title','Reward'],['stamps_required','Stamps','num'],['expiry_days','Valid days','num'],['active','Active','bool']],rows:rewards},
-      {title:'Last 30 active days',cols:[['day','Day','date'],['stamps','Stamps','num'],['new_customers','New customers','num'],['earned','Rewards earned','num'],['redeemed','Redeemed','num']],rows:days},
+      {title:'Rewards',cols:[['title','Reward'],['stamps_required','Stamps','num'],['level','For level (blank = everyone)'],['active','Active','bool']],rows:rewards},
+      {title:'Customer levels (by total spend)',cols:[['name','Level'],['min_spend','From ₹','num'],['badge','Badge','tag'],['customers_at_or_above','Customers at or above','num']],rows:tiers},
+      {title:'Pictures customers see',cols:[['what','Picture'],['url','Open','url']],rows:pics},
+      {title:'Last 30 active days',cols:[['day','Day','date'],['stamps','Stamps','num'],['new_customers','New customers','num'],['earned','Rewards earned','num'],['redeemed','Redeemed','num'],['sales','Bills ₹','num']],rows:days},
+      {title:'Last 50 bills logged',cols:[['created_at','When','time'],['name','Customer','link:customers:customer_id'],['amount','₹','num']],rows:bills},
+      {title:'WhatsApp templates (none = the built-in ones)',cols:[['name','Button'],['text','Message']],rows:look.wa_templates||[]},
       {title:'Last 50 stamp requests',cols:[['created_at','When','time'],['name','Customer','link:customers:customer_id'],['phone','Phone'],['status','Status','tag'],['decided_at','Decided','time']],rows:reqs},
       {title:'Password resets',cols:[['ref','Ref','mono'],['status','Status','tag'],['requested_at','Requested','time'],['resolved_at','Resolved','time']],rows:resets}]};
   },
@@ -46,6 +59,11 @@ const shops={
       run:async(q,id)=>need(await q(`update shops set status='active',status_reason=null where id=$1 and status='suspended' returning id`,[id]))},
     logout_all:{label:'Log out all devices',role:'support',reason:1,
       run:async(q,id)=>need(await q('update shops set token_ver=token_ver+1 where id=$1 returning id',[id]))},
+    // moderation: an inappropriate logo, card or reward picture. The shop can upload again, so suspend repeat offenders
+    remove_pictures:{label:'Remove all pictures (logo, card, rewards)',role:'support',danger:1,reason:1,
+      run:async(q,id)=>need(await q(`with a as(delete from shop_logos where shop_id=$1),b as(delete from shop_card_images where shop_id=$1),
+        c as(delete from reward_images i using rewards w where w.id=i.reward_id and w.shop_id=$1),d as(update rewards set img_ver=0 where shop_id=$1 and img_ver>0)
+        update shops set logo_ver=0,card_head_ver=0,card_body_ver=0 where id=$1 returning id`,[id]))},
     set_plan:{label:'Change plan',role:'owner',reason:1,input:{label:'New plan (e.g. free, pro)',pattern:'^[a-z0-9_-]{1,20}$'},
       run:async(q,id,{value})=>need(await q('update shops set plan=$2 where id=$1 returning id,plan',[id,value]))},
   }};
@@ -61,12 +79,13 @@ const customers={
   async get(q,id){
     const[c]=await q('select id,name,phone,phone_verified,status,created_at from customers where id=$1',[id]);if(!c)return null;
     const[cards,claims,reqs]=await Promise.all([
-      q(`select s.id shop_id,s.name shop,k.stamps,s.card_size,k.visits,k.cycles,k.earned,k.redeemed,k.last_visit,k.removed_at from cards k join shops s on s.id=k.shop_id where k.customer_id=$1 order by k.last_visit desc nulls last`,[id]),
-      q(`select l.title,s.name shop,l.code,l.status,l.earned_at,l.expires_at,l.redeemed_at from claims l join shops s on s.id=l.shop_id where l.customer_id=$1 order by l.id desc limit 50`,[id]),
+      q(`select s.id shop_id,s.name shop,k.stamps,s.card_size,k.visits,k.cycles,k.earned,k.redeemed,k.spend::bigint spend,
+        (select initcap(t.badge) from reward_tiers t where t.shop_id=k.shop_id and t.min_spend<=k.spend order by t.min_spend desc limit 1) level,k.last_visit,k.removed_at from cards k join shops s on s.id=k.shop_id where k.customer_id=$1 order by k.last_visit desc nulls last`,[id]),
+      q(`select l.title,s.name shop,l.code,l.status,l.earned_at,l.redeemed_at from claims l join shops s on s.id=l.shop_id where l.customer_id=$1 order by l.id desc limit 50`,[id]),
       q(`select r.created_at,s.id shop_id,s.name shop,r.status from stamp_requests r join shops s on s.id=r.shop_id where r.customer_id=$1 order by r.id desc limit 50`,[id])]);
     return{title:c.name,row:c,fields:c,audit:'view customer',sections:[
-      {title:'Cards',cols:[['shop','Shop','link:shops:shop_id'],['stamps','Stamps','num'],['visits','Visits','num'],['cycles','Cards done','num'],['earned','Earned','num'],['redeemed','Redeemed','num'],['last_visit','Last visit','time'],['removed_at','Removed','date']],rows:cards},
-      {title:'Rewards',cols:[['title','Reward'],['shop','Shop'],['code','Code','mono'],['status','Status','tag'],['earned_at','Earned','date'],['expires_at','Expires','date'],['redeemed_at','Redeemed','date']],rows:claims},
+      {title:'Cards',cols:[['shop','Shop','link:shops:shop_id'],['stamps','Stamps','num'],['visits','Visits','num'],['cycles','Cards done','num'],['earned','Earned','num'],['redeemed','Redeemed','num'],['spend','Spend ₹','num'],['level','Level'],['last_visit','Last visit','time'],['removed_at','Removed','date']],rows:cards},
+      {title:'Rewards',cols:[['title','Reward'],['shop','Shop'],['code','Code','mono'],['status','Status','tag'],['earned_at','Earned','date'],['redeemed_at','Redeemed','date']],rows:claims},
       {title:'Last 50 stamp requests',cols:[['created_at','When','time'],['shop','Shop','link:shops:shop_id'],['status','Status','tag']],rows:reqs}]};
   },
   actions:{
@@ -114,9 +133,10 @@ module.exports={
         (select count(*) from customers where status='active')::int customers,(select count(*) from cards where removed_at is null)::int cards,
         (select count(*) from password_resets where status='pending')::int resets,
         (select count(distinct shop_id) from shop_days where day>current_date-7 and stamps>0)::int active7,
-        (select count(distinct shop_id) from shop_days where day>current_date-30 and stamps>0)::int active30`),
-      q(`select day,sum(stamps)::int stamps,sum(new_customers)::int new_customers,sum(earned)::int earned,sum(redeemed)::int redeemed from shop_days where day>current_date-30 group by day order by day`),
-      q(`select s.id,s.name,sum(d.stamps)::int stamps,sum(d.new_customers)::int new_customers from shop_days d join shops s on s.id=d.shop_id where d.day>current_date-30 group by s.id,s.name order by 3 desc limit 10`),
+        (select count(distinct shop_id) from shop_days where day>current_date-30 and stamps>0)::int active30,
+        (select count(distinct shop_id) from reward_tiers)::int shops_with_levels`),
+      q(`select day,sum(stamps)::int stamps,sum(new_customers)::int new_customers,sum(earned)::int earned,sum(redeemed)::int redeemed,sum(sales)::bigint sales from shop_days where day>current_date-30 group by day order by day`),
+      q(`select s.id,s.name,sum(d.stamps)::int stamps,sum(d.new_customers)::int new_customers,sum(d.sales)::bigint sales from shop_days d join shops s on s.id=d.shop_id where d.day>current_date-30 group by s.id,s.name order by 3 desc limit 10`),
       // cheap abuse signals: auto-approve shops with a very busy day, customers joining many shops in a day
       q(`select 'shop' kind,s.id,s.name label,'Auto-approve and '||max(d.stamps)||' stamps in one day' why from shops s join shop_days d on d.shop_id=s.id
           where s.auto_approve and d.day>current_date-7 and d.stamps>150 group by s.id,s.name

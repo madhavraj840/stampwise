@@ -13,6 +13,7 @@ const fmt=(v,t='')=>{if(v==null||v==='')return '<span class="mu">–</span>';
   if(t==='date')return esc(new Date(v).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'}));
   if(t==='time')return esc(new Date(v).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}));
   if(t==='tag')return `<span class="tag ${esc(v)}">${esc(v)}</span>`;if(t==='bool')return v?'Yes':'No';if(t==='mono')return `<span class="mono">${esc(v)}</span>`;
+  if(t==='url')return /^\/[\w\-/?=.&]*$/.test(v)?`<a href="${esc((proj(cur().p)?.url||'')+v)}" target="_blank" rel="noopener noreferrer">Open</a>`:esc(v);
   if(typeof v==='boolean')return v?'Yes':'No';if(typeof v==='object')return `<span class="mono sm">${esc(JSON.stringify(v))}</span>`;return esc(v)};
 const cell=(r,[k,,t=''])=>{if(t.startsWith('link:')){const[,e,idk]=t.split(':');return r[idk]?`<a href="#p/${cur().p}/e/${e}/${r[idk]}">${esc(r[k]??'–')}</a>`:fmt(r[k])}return fmt(r[k],t)};
 const table=(cols,rows,link)=>rows.length?`<div class="tbl"><table><thead><tr>${cols.map(([,l,t])=>`<th class="${t==='num'?'num':''}" scope="col">${esc(l)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${link?`class="click" data-go="${link(r)}" tabindex="0"`:''}>${cols.map(c=>`<td class="${c[2]==='num'?'num':''}">${cell(r,c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="tbl"><div class="empty">Nothing here</div></div>';
@@ -45,12 +46,12 @@ function chart(rows,key){if(!rows.length)return '<p class="mu">No data yet</p>';
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(key)} per day, max ${mx}"><polyline fill="none" stroke="currentColor" stroke-width="2.5" points="${rows.map((r,i)=>x(i)+','+y(r[key])).join(' ')}"/><text x="${P}" y="14" font-size="11" fill="currentColor">max ${mx}</text><text x="${P}" y="${H-4}" font-size="11" fill="currentColor">${esc(new Date(rows[0].day).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</text><text x="${W-P}" y="${H-4}" font-size="11" text-anchor="end" fill="currentColor">${esc(new Date(rows.at(-1).day).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</text></svg>`}
 async function dash(p,fresh){
   const s=await api(`/api/p/${p.key}/stats${fresh?'?fresh=1':''}`),t=s.totals,sum=k=>s.days.reduce((a,d)=>a+d[k],0);
-  const k=[['Shops',t.shops],['Active (7 days)',t.active7],['Active (30 days)',t.active30],['Suspended',t.suspended],['Paused',t.paused],['Customers',t.customers],['Cards',t.cards],['Stamps (30 days)',sum('stamps')],['Rewards earned (30 d)',sum('earned')],['Redeemed (30 d)',sum('redeemed')]];
+  const k=[['Shops',t.shops],['Active (7 days)',t.active7],['Active (30 days)',t.active30],['Suspended',t.suspended],['Paused',t.paused],['Customers',t.customers],['Cards',t.cards],['Stamps (30 days)',sum('stamps')],['Rewards earned (30 d)',sum('earned')],['Redeemed (30 d)',sum('redeemed')],['Bills logged ₹ (30 d)',sum('sales').toLocaleString('en-IN')],['Shops using levels',t.shops_with_levels]];
   shell(esc(p.name)+' · Dashboard',`${t.resets?`<div class="note">${t.resets} password reset${t.resets>1?'s':''} waiting. <a href="#p/${p.key}/e/resets">Review</a></div>`:''}
   <div class="kpis">${k.map(([l,v])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
   <div class="g2" style="margin-top:12px"><div class="card"><h2 style="margin-top:0">Stamps per day (30 days)</h2>${chart(s.days,'stamps')}</div><div class="card"><h2 style="margin-top:0">New customers per day</h2>${chart(s.days,'new_customers')}</div></div>
   <h2>Flags to check</h2>${table([['kind','Type','tag'],['label','Who'],['why','Why']],s.flags,r=>`p/${p.key}/e/${r.kind==='shop'?'shops':'customers'}/${r.id}`)}
-  <h2>Top shops (30 days)</h2>${table([['name','Shop'],['stamps','Stamps','num'],['new_customers','New customers','num']],s.top,r=>`p/${p.key}/e/shops/${r.id}`)}
+  <h2>Top shops (30 days)</h2>${table([['name','Shop'],['stamps','Stamps','num'],['new_customers','New customers','num'],['sales','Bills ₹','num']],s.top,r=>`p/${p.key}/e/shops/${r.id}`)}
   <p class="sm mu">Numbers refresh at most once a minute.</p>`,`<button class="btn" data-act="fresh">Refresh</button>`);
 }
 

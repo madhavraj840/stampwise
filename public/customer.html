@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Stampwise</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<title>Stampwise</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css?v=20261128"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
-<script src="/brand.js"></script><script src="/icons.js"></script><script src="/common.js"></script>
+<script src="/brand.js"></script><script src="/icons.js?v=20261128"></script><script src="/common.js?v=20261128"></script>
 <script>
 let me,data,rw,note,draft={},rtab='claim';
 const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
@@ -36,14 +36,13 @@ async function loginView(step=1){
 }
 
 /* ---------- data: the last copy is kept on the phone so the app opens instantly, then refreshed ---------- */
-const load=async()=>{data=await api('/api/home');me=data.me;store.set('home',data);watchPending()};
-const cols=n=>n<=5?n:n<=8?4:n<=10?5:6;
-const soon=l=>daysLeft(l.expires_at)<=3;
-/* the printed card: numbered circles, reward spots marked, stamped circles carry a rubber-stamp impression */
-const slots=c=>`<div class="slots" style="grid-template-columns:repeat(${cols(c.card_size)},1fr)">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,gift=c.rewards.some(r=>r.stamps_required===n);
-  return `<div class="slot ${gift?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${gift?', reward':''}${wait?', waiting for approval':''}"`}>${on?stampImg(c.stamp_icon,i):wait?ic('hourglass',22):gift?ic('gift',22)+`<small>${n}</small>`:n}</div>`}).join('')}</div>`;
-const pcard=c=>`<article class="pcard"><div class="pcard-head"><span class="k">Loyalty card</span><h2>${esc(c.name)}</h2></div><div class="pcard-body">${slots(c)}</div>
-  <div class="pcard-foot"><span>${esc(me.name)}</span><span>${Math.min(c.stamps,c.card_size)} / ${c.card_size}</span></div></article>`;
+const load=async()=>{data=await api('/api/home');me=data.me;store.set('home',data);watchPending();levelUp()};
+/* moved up a level since last time (rank kept per shop on this phone): confetti + a message. The card header now glows */
+function levelUp(){for(const c of data.cards){const k='lv'+c.shop_id,o=store.get(k),n=c.tier?.rank||0;if(o!==n)store.set(k,n);
+  if(o!=null&&n>o){setTimeout(confetti,300);toast('Level up! You are now a '+bname(c.tier)+' member at '+c.name)}}}
+/* the printed card (drawn in common.js, shared with the shop's preview). Tapping a reward spot makes it glow, then opens the reward */
+const pcard=c=>stampCard(c,me.name,'tapReward');
+function tapReward(shopId,rid,b){glowSlot(b);setTimeout(()=>rewardSheet(shopId,rid),450)}
 const miniDots=c=>`<div class="dots">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,gift=c.rewards.some(r=>r.stamps_required===n);return `<i class="${on?'on':''} ${gift&&!on?'gift':''} ${wait?'wait':''}"></i>`}).join('')}</div>`;
 const nextReward=c=>c.rewards.find(r=>r.stamps_required>c.stamps)||c.rewards[0];
 const full=c=>c.stamps>=c.card_size&&c.claims.length>0;
@@ -51,14 +50,14 @@ const stampBtn=c=>full(c)?`<button class="btn big red full" onclick="redeemSheet
 
 /* ---------- screens ---------- */
 function home(){
-  const n=note;note=null;const exp=data.claims.filter(soon).length;
+  const n=note;note=null;
   return `${mast()}<main class="wrap"><div class="page-h"><span class="lbl">${greet()}</span><h1>${esc(me.name.split(' ')[0])}</h1></div>
     ${n?`<div class="note ${n.status==='approved'?'ok':''}">${ic('info-circle',22)}<div>${esc(MSG[n.status]||n.error||'')}${n.shop_id?` <a href="#card/${n.shop_id}" style="text-decoration:underline;font-weight:700">Open card</a>`:''}</div></div>`:''}
   <div class="stats"><div><span class="num">${data.claims.length}</span><span class="lbl">Rewards ready</span></div><div><span class="num">${data.cards.length}</span><span class="lbl">Shops</span></div><div><span class="num">${data.visits}</span><span class="lbl">Visits</span></div></div>
-  ${data.claims.length?`<a class="note ok" href="#rewards" style="text-decoration:none;align-items:center">${ic('gift',24)}<div style="flex:1"><b>${data.claims.length} reward${data.claims.length>1?'s':''} ready to use</b><div class="sm" style="font-weight:500">${exp?`${exp} expiring soon. `:''}Show the code to the staff</div></div>${ic('chevron-right',22)}</a>`:''}
+  ${data.claims.length?`<a class="note ok" href="#rewards" style="text-decoration:none;align-items:center">${ic('gift',24)}<div style="flex:1"><b>${data.claims.length} reward${data.claims.length>1?'s':''} ready to use</b><div class="sm" style="font-weight:500">Show the code to the staff</div></div>${ic('chevron-right',22)}</a>`:''}
   <div class="row" style="margin:26px 2px 0"><h2>Your cards</h2><button class="btn sm" onclick="addShop()">${ic('plus',20)}Add shop</button></div>
-  ${data.cards.length?data.cards.map(c=>{const r=nextReward(c),ex=c.claims.some(soon);return `<a class="blk" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card" style="text-decoration:none;color:inherit"><article class="pcard mini" style="border:0;box-shadow:none;border-radius:0"><div class="pcard-head"><div class="minihead"><div class="logohead">${c.logo_ver?`<img class="logo" alt="" loading="lazy" src="${logoUrl(c)}">`:''}<h2>${esc(c.name)}</h2></div><span class="n" style="color:#fff">${c.stamps}/${c.card_size}</span></div></div>
-    <div class="pcard-body">${miniDots(c)}<div class="row" style="margin-top:12px"><span class="sm mu">${r?esc(r.title)+' at '+r.stamps_required+' stamps':'Collect stamps'}</span>${c.paused?'<span class="tag">Paused</span>':full(c)?'<span class="tag red">Redeem reward</span>':c.pending?'<span class="tag amb">Waiting</span>':ex?'<span class="tag warn">Reward expiring soon</span>':ic('chevron-right',20)}</div></div></article></a>`}).join(''):
+  ${data.cards.length?data.cards.map(c=>{const r=nextReward(c);return `<a class="blk" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card" style="text-decoration:none;color:inherit"><article class="pcard mini" style="border:0;box-shadow:none;border-radius:0;${ink(c)}${bodyLook(c)}"><div class="pcard-head${headLook(c).cls}" style="${headLook(c).style}"><div class="minihead"><div class="logohead">${c.logo_ver?`<img class="logo" alt="" loading="lazy" src="${logoUrl(c)}">`:''}<h2>${esc(c.name)}</h2></div><span class="n">${c.stamps}/${c.card_size}</span></div>${tierBadge(c)}</div>
+    <div class="pcard-body">${miniDots(c)}<div class="row" style="margin-top:12px"><span class="sm mu">${r?esc(r.title)+' at '+r.stamps_required+' stamps':'Collect stamps'}</span>${c.paused?'<span class="tag">Paused</span>':full(c)?'<span class="tag red">Redeem reward</span>':c.pending?'<span class="tag amb">Waiting</span>':c.claims.length?'<span class="tag red">Reward ready</span>':ic('chevron-right',20)}</div></div></article></a>`}).join(''):
   `<div class="empty">${ic('ticket',40)}<b>No cards yet</b>Scan a shop's QR code after your purchase, or add a shop with its code.<br><br><button class="btn" onclick="addShop()">Add your first shop</button></div>`}</main>`;
 }
 function shopLinks(c){
@@ -73,38 +72,38 @@ function cardView(id){
   return `${backBar('Cards',c.name)}<main class="wrap"><div class="split">
   <div class="col">${pcard(c)}<div style="margin-top:14px">${stampBtn(c)}</div>${full(c)?`<div class="note ok">${ic('gift',22)}<div>Your card is full. Show your reward to the staff. A new card starts once they redeem it.</div></div>`:c.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(c.name)} has paused its loyalty program. Your stamps and rewards are safe.</div></div>`:c.pending?`<div class="note">${ic('hourglass',22)}<div>Your request is with the shop. This card updates by itself once it is approved.</div></div>`:''}</div>
   <div class="col"><section class="sect">
-    ${r?`<div class="reward-hero"><span class="big">${ic('gift',30)}</span><div><span class="lbl">${c.stamps>=r.stamps_required?'Unlocked':'Next reward'}</span><h3>${esc(r.title)}</h3></div></div>
+    ${r?`${rewardHero(r,c.stamps>=r.stamps_required?'Unlocked':'Next reward')}
     <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${r.stamps_required}" aria-valuenow="${Math.min(c.stamps,r.stamps_required)}"><i style="width:${pct}%"></i></div>
     <div class="row sm"><span><b>${Math.min(c.stamps,r.stamps_required)}</b> of ${r.stamps_required} stamps</span><span class="mu">${c.stamps>=r.stamps_required?'Earned':(r.stamps_required-c.stamps)+' to go'}</span></div>`:'<p class="mu">This shop has not set up rewards yet.</p>'}</section>
-  ${c.rewards.length?`<section class="sect"><div class="hd">All rewards</div>${c.rewards.map(r=>{const got=c.claims.filter(l=>l.reward_id===r.id);return `<button class="rwrow" onclick="rewardSheet(${c.shop_id},${r.id})"><div class="row"><b>${esc(r.title)}</b><span class="tag ${got.some(soon)?'warn':got.length?'red':''}">${got.some(soon)?'Expiring soon':got.length?'Earned':r.stamps_required+' stamps'}</span></div>
-    <div class="sm mu">${c.stamps>=r.stamps_required?'Unlocked':'Collect '+(r.stamps_required-c.stamps)+' more'}. Valid ${r.expiry_days} days once earned.</div></button>`}).join('')}</section>`:''}
+  ${c.rewards.length?`<section class="sect"><div class="hd">All rewards</div>${c.rewards.map(r=>{const got=c.claims.filter(l=>l.reward_id===r.id);return `<button class="rwrow" onclick="rewardSheet(${c.shop_id},${r.id})"><div class="row"><b>${esc(r.title)}</b><span class="tag ${got.length?'red':''}">${got.length?'Earned':r.stamps_required+' stamps'}</span></div>
+    <div class="sm mu">${c.stamps>=r.stamps_required?'Unlocked':'Collect '+(r.stamps_required-c.stamps)+' more'}</div></button>`}).join('')}</section>`:''}
   <section class="sect"><div class="hd">Shop info</div>
     ${c.address?`<div class="row" style="justify-content:flex-start;align-items:flex-start;margin-bottom:10px">${ic('map-pin',20)}<span>${esc(c.address)}</span></div>`:''}${c.hours?`<div class="row" style="justify-content:flex-start;margin-bottom:10px">${ic('clock',20)}<span>${esc(c.hours)}</span></div>`:''}
     ${!c.address&&!c.hours&&!c.phone?'<p class="mu">The shop has not added contact details yet.</p>':''}${shopLinks(c)}</section></div></div></main>`;
 }
-/* reward code as text AND as a QR the staff can scan from their dashboard */
-const claimQR=l=>`<div class="code">${esc(l.code)}</div><div class="qrbox" data-qr="SWR:${l.id}.${esc(l.code)}"></div>`;
-const fillQR=()=>document.querySelectorAll('[data-qr]').forEach(async el=>{try{el.innerHTML=await qrSvg(el.dataset.qr,220)}catch{el.remove()}});
+/* reward code: the customer shows it, the staff mark it redeemed in their dashboard (no QR) */
+const claimCode=l=>`<div class="code">${esc(l.code)}</div>`;
 function rewardSheet(shopId,rid){
   const c=data.cards.find(x=>x.shop_id==shopId),r=c.rewards.find(x=>x.id===rid),claims=c.claims.filter(l=>l.reward_id===rid),pct=Math.min(100,Math.round(c.stamps/r.stamps_required*100));
-  sheet(`<span class="lbl">${esc(c.name)}</span><h2 style="margin:4px 0 10px">${esc(r.title)}</h2>
+  sheet(`${r.img_ver?`<img class="rimg-lg" alt="" src="${rewardImg(r)}">`:''}<span class="lbl">${esc(c.name)}</span><h2 style="margin:4px 0 10px">${esc(r.title)}</h2>
     <div class="meter"><i style="width:${pct}%"></i></div><div class="row sm"><span><b>${Math.min(c.stamps,r.stamps_required)}</b> of ${r.stamps_required} stamps</span><span class="mu">${c.stamps>=r.stamps_required?'Unlocked':(r.stamps_required-c.stamps)+' to go'}</span></div>
-    <p class="mu sm" style="margin-top:14px">Earn it when your card reaches ${r.stamps_required} stamps. After that you have ${r.expiry_days} days to use it. Show this screen to the staff.</p>
-    ${claims.map(l=>`${claimQR(l)}<p class="sm" style="text-align:center;margin-top:8px">${soon(l)?'<b class="red">Expires soon:</b> ':''}Show the code or let the staff scan it. Expires in ${daysLeft(l.expires_at)} day${daysLeft(l.expires_at)===1?'':'s'}.</p>`).join('')}
-    <button class="btn line full" style="margin-top:18px" onclick="closeSheet()">Close</button>`);fillQR();
+    ${(c.redeemed||[]).includes(rid)&&!claims.length?`<div class="note ok">${ic('check',22)}<div>Redeemed on this card. Enjoy!</div></div>`:''}
+    <p class="mu sm" style="margin-top:14px">Earn it when your card reaches ${r.stamps_required} stamps. Show this screen to the staff.</p>
+    ${claims.map(l=>`${claimCode(l)}<p class="sm" style="text-align:center;margin-top:8px">Show this code to the staff.</p>`).join('')}
+    <button class="btn line full" style="margin-top:18px" onclick="closeSheet()">Close</button>`);
 }
 function redeemSheet(shopId){const c=data.cards.find(x=>x.shop_id==shopId);
   sheet(`<span class="lbl">${esc(c.name)}</span><h2 style="margin:4px 0 6px">Your card is full</h2><p class="mu sm">Show this to the staff. Your new card starts as soon as they redeem it.</p>
-    ${c.claims.slice().reverse().map(l=>`<h3 style="margin-top:16px">${esc(l.title)}</h3>${claimQR(l)}<p class="sm mu" style="text-align:center">Expires in ${daysLeft(l.expires_at)} day${daysLeft(l.expires_at)===1?'':'s'}.</p>`).join('')}
-    <button class="btn line full" style="margin-top:18px" onclick="closeSheet()">Close</button>`);fillQR()}
+    ${c.claims.slice().reverse().map(l=>`<h3 style="margin-top:16px">${esc(l.title)}</h3>${claimCode(l)}`).join('')}
+    <button class="btn line full" style="margin-top:18px" onclick="closeSheet()">Close</button>`);}
 function rewardsView(){
-  const claim=rw.filter(r=>r.status==='earned'&&!r.expired),hist=rw.filter(r=>!(r.status==='earned'&&!r.expired)),list=rtab==='claim'?claim:hist;
+  const claim=rw.filter(r=>r.status==='earned'),hist=rw.filter(r=>r.status!=='earned'),list=rtab==='claim'?claim:hist;
   return `${mast()}<main class="wrap"><div class="page-h"><h1>Rewards</h1><p>Rewards you have earned at your shops.</p></div>
   <div class="seg"><button class="${rtab==='claim'?'on':''}" onclick="rtab='claim';route()">To claim (${claim.length})</button><button class="${rtab==='hist'?'on':''}" onclick="rtab='hist';route()">History (${hist.length})</button></div>
-  ${list.length?list.map(r=>{const live=r.status==='earned'&&!r.expired;return `<div class="sect"><div class="row"><div><h3>${esc(r.title)}</h3><div class="sm mu">${esc(r.shop)}</div></div>
-    <span class="tag ${live?(soon(r)?'warn':'red'):''}">${r.status==='redeemed'?'Redeemed':r.expired?'Expired':(soon(r)?'Expiring soon · ':'')+daysLeft(r.expires_at)+' days left'}</span></div>
-    ${live?`${claimQR(r)}<p class="sm mu" style="text-align:center;margin-top:8px">Show the code, or let the staff scan the QR.</p>`:`<div class="sm mu" style="margin-top:8px">${r.status==='redeemed'?'Redeemed '+fmtDate(r.redeemed_at):'Expired '+fmtDate(r.expires_at)}</div>`}</div>`}).join('')
-  :`<div class="empty">${ic('gift',40)}<b>${rtab==='claim'?'Nothing to claim yet':'No history yet'}</b>${rtab==='claim'?'Keep collecting stamps to unlock rewards.':'Redeemed and expired rewards appear here.'}</div>`}</main>`;
+  ${list.length?list.map(r=>{const live=r.status==='earned';return `<div class="sect"><div class="row"><div><h3>${esc(r.title)}</h3><div class="sm mu">${esc(r.shop)}</div></div>
+    <span class="tag ${live?'red':''}">${live?'Ready':'Redeemed'}</span></div>
+    ${live?`${claimCode(r)}<p class="sm mu" style="text-align:center;margin-top:8px">Show this code to the staff.</p>`:`<div class="sm mu" style="margin-top:8px">Redeemed ${fmtDate(r.redeemed_at)}</div>`}</div>`}).join('')
+  :`<div class="empty">${ic('gift',40)}<b>${rtab==='claim'?'Nothing to claim yet':'No history yet'}</b>${rtab==='claim'?'Keep collecting stamps to unlock rewards.':'Redeemed rewards appear here.'}</div>`}</main>`;
 }
 function profile(){return `${mast()}<main class="wrap"><div class="page-h"><span class="lbl">Member since ${new Date(me.since).toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</span><h1>${esc(me.name)}</h1></div>
   <div class="sect"><span class="lbl">Mobile number</span><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px">${fmtPhone(me.phone)}</div></div>
@@ -132,7 +131,18 @@ async function deleteMe(){
   try{await api('/api/me','DELETE');store.del('home');store.del('rw');rw=null;store.del('phone');store.del('name');me=null;data=null;location.hash='';toast('Your account was deleted');loginView()}catch(e){toast(e.message)}
 }
 /* after an approved stamp: invite a Google review (shown to everyone, at most once a week per shop, never tied to stamps) */
+/* ~1 s of confetti when a stamp lands. One canvas, removed afterwards; skipped when the phone asks for less motion */
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches||$('#confetti'))return;
+  const cv=document.createElement('canvas'),g=cv.getContext('2d'),W=cv.width=innerWidth,H=cv.height=innerHeight,C=['#E0A800','#0B6B57','#1B3A9B','#D6336C','#F76707','#7048E8'];
+  cv.id='confetti';document.body.append(cv);
+  const p=Array.from({length:90},()=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*12,vy:-Math.random()*11-4,s:Math.random()*6+5,a:Math.random()*6,va:(Math.random()-.5)*.4,c:C[Math.random()*C.length|0]}));
+  const t0=performance.now();(function f(t){const k=(t-t0)/1000;if(k>1.1)return cv.remove();g.clearRect(0,0,W,H);g.globalAlpha=k<.75?1:Math.max(0,(1.1-k)/.35);
+    for(const o of p){o.vy+=.45;o.x+=o.vx;o.y+=o.vy;o.a+=o.va;g.save();g.translate(o.x,o.y);g.rotate(o.a);g.fillStyle=o.c;g.fillRect(-o.s/2,-o.s/4,o.s,o.s/2);g.restore()}
+    requestAnimationFrame(f)})(t0);
+}
 function afterApproved(shopId){
+  confetti();
   setTimeout(()=>{const c=data?.cards.find(x=>x.shop_id==shopId),k='rv'+shopId,t=store.get(k);if(!c?.review_url||(t&&Date.now()-t<6048e5))return;store.set(k,Date.now());
     sheet(`<span class="lbl">${esc(c.name)}</span><h2 style="margin:4px 0 10px">Enjoyed it? Leave a review</h2><p class="mu" style="margin-bottom:18px">A short Google review helps ${esc(c.name)} a lot. It opens their Google page.</p>
       <a class="btn red full" target="_blank" rel="noopener" href="${esc(c.review_url)}" onclick="closeSheet()">${ic('star',22)}Review on Google</a><button class="btn line full" style="margin-top:10px" onclick="closeSheet()">Not now</button>`,1)},600);
@@ -152,11 +162,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)watchP
 
 /* ---------- router ---------- */
 async function route(){
-  if(!me)return;if(!$('#sheet .qrbox'))closeSheet();
+  if(!me)return;if(!$('#sheet .code'))closeSheet();
   const[t,arg]=(location.hash.slice(1)||'home').split('/'),tab=t==='card'?'home':t;
   const n=$('#nav');n.classList.remove('hide');n.innerHTML=TABS.map(([k,l,i])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${ic(i,24)}${l}</a>`).join('');
   try{
-    if(t==='rewards'){rw=rw||store.get('rw');if(rw){app.innerHTML=rewardsView();fillQR()}rw=await api('/api/rewards');store.set('rw',rw);if(location.hash.startsWith('#rewards')){app.innerHTML=rewardsView();fillQR()}}
+    if(t==='rewards'){rw=rw||store.get('rw');if(rw){app.innerHTML=rewardsView()}rw=await api('/api/rewards');store.set('rw',rw);if(location.hash.startsWith('#rewards')){app.innerHTML=rewardsView()}}
     else{if(!data)await load();app.innerHTML=t==='card'?cardView(arg):t==='profile'?profile():home()}
   }catch(e){if(e.status===401){me=null;return loginView()}if(t!=='rewards'||!rw)app.innerHTML=`<div class="empty">${ic('alert-circle',40)}<b>Could not load</b>${esc(e.message)}<br><br><button class="btn" onclick="route()">Try again</button></div>`}
 }

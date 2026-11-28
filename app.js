@@ -114,22 +114,36 @@ app.get('/api/logo/:id(\\d{1,9})',h(async(req,res)=>{
   res.set('Cache-Control','public, max-age=31536000, immutable').type(l.type).send(l.img);
 }));
 
-async function decide(id,shopId,ok){
-  // ONE statement: decide the request, add the stamp, give every reward reached or passed this cycle (once each),
-  // stop at card_size (a full card stays full until its reward is redeemed), update the card counters and today's stats
+/* ---- spend levels ----
+   A customer's level = the tier with the highest amount their total spend at the shop has reached (none = the lowest level).
+   They see the "everyone" rewards plus those of their tier and every tier below it; when two levels put a reward on the
+   same spot, the higher level's replaces the lower one. shop / spend are SQL expressions written here, never user input. */
+const TMIN=w=>`coalesce((select min_spend from reward_tiers where id=${w}.tier_id),0)`;
+const VISIBLE=(shop,spend,w='w')=>`${w}.shop_id=${shop} and ${w}.active and ${TMIN(w)}<=${spend}
+  and not exists(select 1 from rewards w2 join reward_tiers t2 on t2.id=w2.tier_id where w2.shop_id=${shop} and w2.active
+    and w2.stamps_required=${w}.stamps_required and t2.min_spend<=${spend} and t2.min_spend>${TMIN(w)})`;
+const money=v=>{if(v==null||v==='')return 0;const n=Math.round(+v);if(!(n>=1&&n<=1e7))throw err(400,'Enter the amount in whole rupees (1 to 1,00,00,000)');return n};
+async function decide(id,shopId,ok,amt=0){
+  // ONE statement: decide the request, log the bill (optional), add the stamp, give every reward reached or passed this cycle
+  // (once each, for the customer's level AFTER this bill), stop at card_size (a full card stays full until its reward is redeemed),
+  // update the card counters and today's stats
   const r=await one(`with r as(update stamp_requests set status=$3,decided_at=now() where id=$1 and shop_id=$2 and status='pending' returning customer_id),
     s as(select card_size from shops where id=$2),
-    k as(select k.stamps,k.cycles from cards k,r where k.customer_id=r.customer_id and k.shop_id=$2 and $3='approved'),
-    cl as(insert into claims(reward_id,shop_id,customer_id,title,code,expires_at,cycle)
-      select w.id,$2,r.customer_id,w.title,lpad(floor(random()*10000)::int::text,4,'0'),now()+w.expiry_days*interval '1 day',k.cycles
-      from rewards w,r,k where w.shop_id=$2 and w.active and w.stamps_required<=k.stamps+1
-      and not exists(select 1 from claims x where x.customer_id=r.customer_id and x.reward_id=w.id and x.cycle=k.cycles) returning 1),
-    u as(update cards c set stamps=least(k.stamps+1,s.card_size),
+    k as(select k.stamps,k.cycles,k.spend+$4::int spend from cards k,r where k.customer_id=r.customer_id and k.shop_id=$2 and $3='approved'),
+    cl as(insert into claims(reward_id,shop_id,customer_id,title,code,cycle)
+      select w.id,$2,r.customer_id,w.title,lpad(floor(random()*10000)::int::text,4,'0'),k.cycles
+      from rewards w,r,k where ${VISIBLE('$2','k.spend')} and w.stamps_required<=k.stamps+1
+      and not exists(select 1 from claims x where x.customer_id=r.customer_id and x.reward_id=w.id and x.cycle=k.cycles)
+      -- moved up a level mid-card: a spot that already gave a reward on this card gives no second one
+      and not exists(select 1 from claims x join rewards xr on xr.id=x.reward_id where x.customer_id=r.customer_id and x.shop_id=$2
+        and x.cycle=k.cycles and xr.stamps_required=w.stamps_required and xr.tier_id is distinct from w.tier_id) returning 1),
+    u as(update cards c set stamps=least(k.stamps+1,s.card_size),spend=k.spend,
       visits=c.visits+1,last_visit=now(),updated_at=now(),earned=c.earned+(select count(*) from cl)
       from r,k,s where c.customer_id=r.customer_id and c.shop_id=$2 returning 1),
-    d as(insert into shop_days(shop_id,day,stamps,earned) select $2,${DAY},1,(select count(*) from cl) from u
-      on conflict(shop_id,day) do update set stamps=shop_days.stamps+1,earned=shop_days.earned+excluded.earned returning 1)
-    select r.customer_id,(select count(*) from cl)::int earned,(select count(*) from d)::int d from r`,[id,shopId,ok?'approved':'declined']);
+    p as(insert into purchases(shop_id,customer_id,amount,request_id) select $2,r.customer_id,$4,$1 from r,u where $4::int>0),
+    d as(insert into shop_days(shop_id,day,stamps,earned,sales) select $2,${DAY},1,(select count(*) from cl),$4 from u
+      on conflict(shop_id,day) do update set stamps=shop_days.stamps+1,earned=shop_days.earned+excluded.earned,sales=shop_days.sales+excluded.sales returning 1)
+    select r.customer_id,(select count(*) from cl)::int earned,(select count(*) from d)::int d from r`,[id,shopId,ok?'approved':'declined',ok?amt:0]);
   if(!r)throw err(404,'This request was already handled');return r;
 }
 const MAX_PER_HOUR=2,MAX_PER_DAY=20,COOLDOWN_MIN=10;
@@ -142,10 +156,10 @@ async function requestStamp(uid,s){
   const r=await one(`with cu as(select status from customers where id=$1),
     c as(insert into cards(customer_id,shop_id) select $1,$2 from cu where status='active'
       on conflict(customer_id,shop_id) do update set removed_at=null,updated_at=now(),
-        -- a full card with no reward left to redeem (expired, or the shop has none) starts a new card
+        -- a full card with no reward left to redeem (the shop has none) starts a new card
         stamps=case when cards.removed_at is null then 0 else cards.stamps end,cycles=cards.cycles+(cards.removed_at is null)::int
       where cards.removed_at is not null or (cards.stamps>=(select card_size from shops where id=$2)
-        and not exists(select 1 from claims l where l.customer_id=$1 and l.shop_id=$2 and l.cycle=cards.cycles and l.status='earned' and l.expires_at>now()))
+        and not exists(select 1 from claims l where l.customer_id=$1 and l.shop_id=$2 and l.cycle=cards.cycles and l.status='earned'))
       returning (xmax=0) ins),
     nd as(insert into shop_days(shop_id,day,new_customers) select $2,${DAY},1 from c where ins on conflict(shop_id,day) do update set new_customers=shop_days.new_customers+1),
     chk as(select (select status from cu) cst,
@@ -181,17 +195,22 @@ app.get('/api/cards/:shopId(\\d{1,9})/status',C,h(async(req,res)=>{
 app.get('/api/home',C,h(async(req,res)=>{
   const [me,cards,rw,claims]=await Promise.all([
     one('select * from customers where id=$1',[req.uid]),
-    q(`select s.id shop_id,s.name,s.slug,s.phone,s.address,s.hours,s.card_size,s.stamp_icon,s.paused,s.review_url,s.instagram,s.whatsapp,s.logo_ver,k.stamps,k.visits,
-      exists(select 1 from stamp_requests r where r.customer_id=k.customer_id and r.shop_id=s.id and r.status='pending') pending
+    q(`select s.id shop_id,s.name,s.slug,s.phone,s.address,s.hours,s.card_size,s.stamp_icon,s.stamp_color,s.card_head_color,s.card_body_ver,s.paused,s.review_url,s.instagram,s.whatsapp,s.logo_ver,k.stamps,k.visits,
+      -- the level's badge and rank (1 = lowest level above Regular) only: the spend itself never leaves the shop
+      (select json_build_object('badge',t.badge,'rank',(select count(*) from reward_tiers t3 where t3.shop_id=s.id and t3.min_spend<=t.min_spend)) from reward_tiers t where t.shop_id=s.id and t.min_spend<=k.spend order by t.min_spend desc limit 1) tier,
+      exists(select 1 from stamp_requests r where r.customer_id=k.customer_id and r.shop_id=s.id and r.status='pending') pending,
+      -- rewards already redeemed on THIS card (current cycle): their stamp turns green
+      array(select l.reward_id from claims l where l.customer_id=k.customer_id and l.shop_id=s.id and l.cycle=k.cycles and l.status='redeemed' and l.reward_id is not null) redeemed
       from cards k join shops s on s.id=k.shop_id where k.customer_id=$1 and k.removed_at is null and s.status='active' order by coalesce(k.last_visit,k.created_at) desc`,[req.uid]),
-    q('select shop_id,id,title,stamps_required,expiry_days from rewards where active and shop_id in(select shop_id from cards where customer_id=$1 and removed_at is null) order by stamps_required',[req.uid]),
-    q("select id,reward_id,shop_id,title,code,expires_at from claims where customer_id=$1 and status='earned' and expires_at>now() order by earned_at",[req.uid])]);
+    q(`select w.shop_id,w.id,w.title,w.stamps_required,w.img_ver from cards k join rewards w on w.shop_id=k.shop_id
+      where k.customer_id=$1 and k.removed_at is null and ${VISIBLE('k.shop_id','k.spend')} order by w.stamps_required`,[req.uid]),
+    q("select id,reward_id,shop_id,title,code from claims where customer_id=$1 and status='earned' order by earned_at",[req.uid])]);
   if(!me||me.status!=='active'){clear(res,'customer');throw err(401,'Please sign in')}
   cards.forEach(c=>{c.rewards=rw.filter(r=>r.shop_id===c.shop_id);c.claims=claims.filter(l=>l.shop_id===c.shop_id)});
   res.set('Cache-Control','private, no-cache').json({me:pubC(me),cards,claims,visits:cards.reduce((a,c)=>a+c.visits,0)});
 }));
-app.get('/api/rewards',C,h(async(req,res)=>res.json(await q(`select c.id,c.title,c.code,c.status,c.earned_at,c.expires_at,c.redeemed_at,s.name shop,
-  (c.status='earned' and c.expires_at<=now()) expired from claims c join shops s on s.id=c.shop_id where c.customer_id=$1 order by c.earned_at desc limit 200`,[req.uid]))));
+app.get('/api/rewards',C,h(async(req,res)=>res.json(await q(`select c.id,c.title,c.code,c.status,c.earned_at,c.redeemed_at,s.name shop
+  from claims c join shops s on s.id=c.shop_id where c.customer_id=$1 order by c.earned_at desc limit 200`,[req.uid]))));
 
 /* ================= SHOP ================= */
 const SUPPORT=(process.env.SUPPORT_WHATSAPP||'').replace(/\D/g,'').replace(/^(?=\d{10}$)/,'91');
@@ -231,7 +250,7 @@ app.post('/api/shop/reset-request',dbLimit('reset',5,3600),h(async(req,res)=>{
 }));
 const S=auth('shop');
 const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
-const ME='id,slug,code,name,email,phone,address,hours,card_size,stamp_icon,auto_approve,multi_per_day,plan,paused,status,review_url,instagram,whatsapp,logo_ver,created_at';
+const ME='id,slug,code,name,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,plan,paused,status,review_url,instagram,whatsapp,logo_ver,created_at';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',S,h(async(req,res)=>{
@@ -241,28 +260,29 @@ app.get('/api/shop/sync',S,h(async(req,res)=>{
     cur=v=>{const[t,i]=String(v||'').split('|'),d=new Date(t||0);return[isNaN(d)?new Date(0):d,+i||0]},
     after=(col,idc,v)=>{const[t,i]=cur(v);return page?[`(${col}.updated_at,${idc})>($2::timestamptz,$3::int)`,[t,i]]:[`${col}.updated_at>$2::timestamptz-interval '5 seconds'`,[t]]},
     [cw,cp]=after('k','k.customer_id',req.query.c),[lw,lp]=after('l','l.id',req.query.l);
-  const [me,rewards,pending,cards,claims]=await Promise.all([
+  const [me,rewards,tiers,pending,cards,claims]=await Promise.all([
     full?one(`select ${ME} from shops where id=$1`,[id]):null,
-    full?q('select id,title,stamps_required,expiry_days from rewards where shop_id=$1 and active order by stamps_required,id',[id]):null,
+    full?q('select id,title,stamps_required,img_ver,tier_id from rewards where shop_id=$1 and active order by stamps_required,id',[id]):null,
+    full?q('select id,min_spend,badge from reward_tiers where shop_id=$1 order by min_spend',[id]):null,
     q(`select r.id,r.created_at,r.customer_id,c.name,c.phone,k.stamps,k.visits from stamp_requests r join customers c on c.id=r.customer_id
       join cards k on k.customer_id=r.customer_id and k.shop_id=r.shop_id where r.shop_id=$1 and r.status='pending' order by r.created_at limit 200`,[id]),
-    q(`select c.id,c.name,c.phone,k.stamps,k.visits,k.cycles,k.earned,k.redeemed,k.created_at joined,k.last_visit,k.updated_at u,k.removed_at is not null removed
+    q(`select c.id,c.name,c.phone,k.stamps,k.visits,k.cycles,k.earned,k.redeemed,k.spend::int spend,k.created_at joined,k.last_visit,k.updated_at u,k.removed_at is not null removed
       from cards k join customers c on c.id=k.customer_id where k.shop_id=$1 and ${cw} order by k.updated_at,k.customer_id limit ${L}`,[id,...cp]),
-    q(`select id,customer_id,title,code,status,earned_at,expires_at,redeemed_at,updated_at u from claims l
+    q(`select id,customer_id,title,code,status,earned_at,redeemed_at,updated_at u from claims l
       where shop_id=$1 and ${lw} order by updated_at,id limit ${L}`,[id,...lp])]);
   if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null}
   const last=(a,c)=>a.length?new Date(a[a.length-1].u).toISOString()+'|'+a[a.length-1].id:c||null;
-  res.set('Cache-Control','private, no-cache').json({me,rewards,pending,cards,claims,c:last(cards,req.query.c),l:last(claims,req.query.l),more:cards.length===L||claims.length===L});
+  res.set('Cache-Control','private, no-cache').json({me,rewards,tiers,pending,cards,claims,c:last(cards,req.query.c),l:last(claims,req.query.l),more:cards.length===L||claims.length===L});
 }));
 // overview charts: read from the per-day rollup, never from raw history
 app.get('/api/shop/days',S,h(async(req,res)=>{
   const d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null,from=d(req.query.from),to=d(req.query.to);if(!from||!to)throw err(400,'Pick a date range');
   if((new Date(to)-new Date(from))/864e5>400)throw err(400,'Pick a range of at most a year');
-  res.set('Cache-Control','private, max-age=60').json(await q(`select to_char(day,'YYYY-MM-DD') AS day,stamps,new_customers,earned,redeemed from shop_days where shop_id=$1 and day between $2 and $3 order by day`,[req.uid,from,to]));
+  res.set('Cache-Control','private, max-age=60').json(await q(`select to_char(day,'YYYY-MM-DD') AS day,stamps,new_customers,earned,redeemed,sales::int sales from shop_days where shop_id=$1 and day between $2 and $3 order by day`,[req.uid,from,to]));
 }));
 // one customer's recent visits, loaded only when the shop opens that customer
 app.get('/api/shop/customers/:id(\\d{1,9})',S,h(async(req,res)=>res.json(await q("select decided_at t from stamp_requests where customer_id=$1 and shop_id=$2 and status='approved' order by id desc limit 10",[+req.params.id,req.uid]))));
-const STAMPS=['star','coffee','heart','flower','paw','scissors','pizza','burger','cake','icecream','tshirt','book'];
+const STAMPS=['star','coffee','heart','flower','paw','scissors','pizza','burger','cake','icecream','tshirt','book','lipstick'];
 // the review button opens the shop's own Google page; only Google links are accepted so a shop cannot send customers elsewhere
 const REVIEW=/^https:\/\/(g\.page|maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.|maps\.|search\.)?google\.[a-z.]{2,6})\/\S*$/i;
 app.patch('/api/shop/settings',S,h(async(req,res)=>{
@@ -271,11 +291,15 @@ app.patch('/api/shop/settings',S,h(async(req,res)=>{
   if(rv&&!REVIEW.test(rv))throw err(400,'Paste your Google review link (it starts with https://g.page or https://maps.app.goo.gl)');
   if(ig!=null){ig=ig.replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/^@/,'').replace(/[/?#].*$/,'');if(ig&&!/^[A-Za-z0-9._]{1,30}$/.test(ig))throw err(400,'Enter your Instagram username')}
   if(wa!=null&&wa){const d=wa.replace(/\D/g,'');wa=normPhone(d)?'91'+normPhone(d):/^\d{11,15}$/.test(d)?d:null;if(!wa)throw err(400,'Enter a valid WhatsApp number')}
+  // stamp colour: '#rrggbb', or '' for the default blue; not sent = unchanged
+  const hex=(v,what)=>{const c=str(v,7)?.toLowerCase()??null;if(c&&!/^#[0-9a-f]{6}$/.test(c))throw err(400,'Pick a '+what);return c};
+  const col=hex(b.stamp_color,'stamp colour'),head=hex(b.card_head_color,'card colour');
   await q(`update shops set name=coalesce($2,name),phone=coalesce($3,phone),address=coalesce($4,address),hours=coalesce($5,hours),card_size=coalesce($6::int,card_size), -- $6 unused: card size now follows the rewards
     auto_approve=coalesce($7,auto_approve),multi_per_day=coalesce($8,multi_per_day),stamp_icon=coalesce($9,stamp_icon),
     review_url=case when $10::text is null then review_url else nullif($10,'') end,instagram=case when $11::text is null then instagram else nullif($11,'') end,
-    whatsapp=case when $12::text is null then whatsapp else nullif($12,'') end where id=$1`,
-    [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,bool(b.auto_approve),bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa]);
+    whatsapp=case when $12::text is null then whatsapp else nullif($12,'') end,stamp_color=case when $13::text is null then stamp_color else nullif($13,'') end,
+    card_head_color=case when $14::text is null then card_head_color else nullif($14,'') end where id=$1`,
+    [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,bool(b.auto_approve),bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa,col,head]);
   res.json({ok:true});
 }));
 // pause switch: stops stamps, approvals and redemptions until the shop resumes. Waiting requests are closed
@@ -292,35 +316,106 @@ app.put('/api/shop/logo',S,limit('logo',20,864e5,req=>req.uid),express.raw({type
     update shops set logo_ver=logo_ver+1 where id=$1 returning logo_ver`,[req.uid,t[0],b]);
   res.json({logo_ver:r.logo_ver});
 }));
+// reward pictures: same rules as the logo (shrunk in the browser, type + size checked here), one per reward of THIS shop
+app.put('/api/shop/rewards/:id(\\d{1,9})/image',S,limit('rimg',60,864e5,req=>req.uid),express.raw({type:()=>true,limit:'60kb'}),h(async(req,res)=>{
+  const b=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0),t=IMG.find(([,ok])=>ok(b));if(!t)throw err(400,'Use a JPG, PNG or WebP image');
+  const r=await one(`with w as(select id from rewards where id=$1 and shop_id=$2 and active),
+    i as(insert into reward_images select id,$3,$4 from w on conflict(reward_id) do update set type=excluded.type,img=excluded.img)
+    update rewards set img_ver=img_ver+1 where id=(select id from w) returning img_ver`,[+req.params.id,req.uid,t[0],b]);
+  if(!r)throw err(404,'Reward not found');res.json({img_ver:r.img_ver});
+}));
+app.delete('/api/shop/rewards/:id(\\d{1,9})/image',S,h(async(req,res)=>{
+  await q('with i as(delete from reward_images where reward_id=(select id from rewards where id=$1 and shop_id=$2)) update rewards set img_ver=0 where id=$1 and shop_id=$2',[+req.params.id,req.uid]);res.json({ok:true})}));
+app.get('/api/reward-img/:id(\\d{1,9})',h(async(req,res)=>{
+  const l=await one('select type,img from reward_images where reward_id=$1',[+req.params.id]);if(!l)return res.status(404).end();
+  res.set('Cache-Control','public, max-age=31536000, immutable').type(l.type).send(l.img);
+}));
 app.delete('/api/shop/logo',S,h(async(req,res)=>{await q('with l as(delete from shop_logos where shop_id=$1) update shops set logo_ver=0 where id=$1',[req.uid]);res.json({ok:true})}));
-app.post('/api/shop/requests/:id(\\d{1,9})/:act(approve|decline)',S,h(async(req,res)=>{await decide(+req.params.id,req.uid,req.params.act==='approve');res.json({ok:true})}));
+app.post('/api/shop/requests/:id(\\d{1,9})/:act(approve|decline)',S,h(async(req,res)=>{const ok=req.params.act==='approve';await decide(+req.params.id,req.uid,ok,ok?money(req.body?.amount):0);res.json({ok:true})}));
 app.post('/api/shop/requests/approve-all',S,h(async(req,res)=>{
   const ids=await q("select id from stamp_requests where shop_id=$1 and status='pending' order by id limit 200",[req.uid]);let n=0;
   for(const r of ids)await decide(r.id,req.uid,true).then(()=>n++,()=>{});res.json({approved:n});
 }));
+async function rewardTier(req){const t=req.body.tier_id;if(t==null||t==='')return null;
+  const r=await one('select id from reward_tiers where id=$1 and shop_id=$2',[+t||0,req.uid]);if(!r)throw err(400,'That customer level does not exist');return r.id}
 async function rewardBody(req){
-  const title=String(req.body.title||'').trim().slice(0,80),n=Math.floor(+req.body.stamps_required),d=Math.floor(+req.body.expiry_days)||30;
+  const title=String(req.body.title||'').trim().slice(0,80),n=Math.floor(+req.body.stamps_required);
   if(title.length<2)throw err(400,'Describe the reward');
   if(!(n>=1&&n<=30))throw err(400,'Stamps required must be between 1 and 30');
-  if(!(d>=1&&d<=365))throw err(400,'Expiry must be 1 to 365 days');
-  return [title,n,d];
+  return [title,n];
 }
 // the card always has as many stamps as the biggest active reward
 const fitCard=id=>q('update shops set card_size=coalesce((select max(stamps_required) from rewards where shop_id=$1 and active),card_size) where id=$1',[id]);
-app.post('/api/shop/rewards',S,h(async(req,res)=>{await q('insert into rewards(shop_id,title,stamps_required,expiry_days) values($1,$2,$3,$4)',[req.uid,...await rewardBody(req)]);await fitCard(req.uid);res.json({ok:true})}));
-app.patch('/api/shop/rewards/:id(\\d{1,9})',S,h(async(req,res)=>{await q('update rewards set title=$3,stamps_required=$4,expiry_days=$5 where id=$1 and shop_id=$2',[+req.params.id,req.uid,...await rewardBody(req)]);await fitCard(req.uid);res.json({ok:true})}));
+app.post('/api/shop/rewards',S,h(async(req,res)=>{await q('insert into rewards(shop_id,title,stamps_required,tier_id) values($1,$2,$3,$4)',[req.uid,...await rewardBody(req),await rewardTier(req)]);await fitCard(req.uid);res.json({ok:true})}));
+app.patch('/api/shop/rewards/:id(\\d{1,9})',S,h(async(req,res)=>{await q('update rewards set title=$3,stamps_required=$4,tier_id=case when $6 then $5::int else tier_id end where id=$1 and shop_id=$2',[+req.params.id,req.uid,...await rewardBody(req),await rewardTier(req),'tier_id' in req.body]);await fitCard(req.uid);res.json({ok:true})}));
 app.delete('/api/shop/rewards/:id(\\d{1,9})',S,h(async(req,res)=>{await q('update rewards set active=false where id=$1 and shop_id=$2',[+req.params.id,req.uid]);await fitCard(req.uid);res.json({ok:true})}));
+/* ---- spend levels (max 4). The lowest level is everyone below the first tier and has no name ---- */
+const BADGES=['silver','gold','platinum','diamond','rose','emerald'];
+// the badge is the level: its name is the badge's name, and each badge is used once per shop
+const tierBody=async req=>{const min=money(req.body.min_spend),badge=req.body.badge;
+  if(!BADGES.includes(badge))throw err(400,'Pick a badge');if(!min)throw err(400,'Enter the total spend that starts this level');
+  if(await one('select 1 from reward_tiers where shop_id=$1 and badge=$2 and id<>$3',[req.uid,badge,+req.params.id||0]))throw err(409,'You already have a '+badge[0].toUpperCase()+badge.slice(1)+' level');
+  return [min,badge]};
+const tierClash=e=>{if(e.code==='23505')throw err(409,'Another level already starts at this amount');throw e};
+app.post('/api/shop/tiers',S,h(async(req,res)=>{const b=await tierBody(req);
+  const r=await one('insert into reward_tiers(shop_id,min_spend,badge) select $1,$2,$3 where (select count(*) from reward_tiers where shop_id=$1)<4 returning id',[req.uid,...b]).catch(tierClash);
+  if(!r)throw err(400,'You can have up to 4 levels');res.json({ok:true})}));
+app.patch('/api/shop/tiers/:id(\\d{1,9})',S,h(async(req,res)=>{await q('update reward_tiers set min_spend=$3,badge=$4 where id=$1 and shop_id=$2',[+req.params.id,req.uid,...await tierBody(req)]).catch(tierClash);res.json({ok:true})}));
+// a level with rewards cannot be removed: its rewards would silently become everyone's
+app.delete('/api/shop/tiers/:id(\\d{1,9})',S,h(async(req,res)=>{
+  if(await one('select 1 from rewards where tier_id=$1 and shop_id=$2 and active',[+req.params.id,req.uid]))throw err(400,'This level still has rewards. Change or remove them first.');
+  await q('delete from reward_tiers where id=$1 and shop_id=$2',[+req.params.id,req.uid]);res.json({ok:true})}));
+/* ---- bills: logged with a stamp (approve) or on their own. The customer never sees amounts ---- */
+app.post('/api/shop/customers/:id(\\d{1,9})/purchases',S,limit('purchase',300,36e5,req=>req.uid),h(async(req,res)=>{
+  const a=money(req.body.amount);if(!a)throw err(400,'Enter the bill amount');
+  const r=await one(`with k as(update cards set spend=spend+$3,updated_at=now() where customer_id=$1 and shop_id=$2 and removed_at is null returning customer_id),
+    p as(insert into purchases(shop_id,customer_id,amount) select $2,customer_id,$3 from k returning id),
+    d as(insert into shop_days(shop_id,day,sales) select $2,${DAY},$3 from k on conflict(shop_id,day) do update set sales=shop_days.sales+excluded.sales)
+    select (select id from p) id`,[+req.params.id,req.uid,a]);
+  if(!r?.id)throw err(404,'Customer not found');res.json({ok:true});
+}));
+app.get('/api/shop/customers/:id(\\d{1,9})/purchases',S,h(async(req,res)=>res.json(await q('select id,amount,created_at from purchases where shop_id=$2 and customer_id=$1 order by id desc limit 20',[+req.params.id,req.uid]))));
+// a wrong amount: delete it, the total and that day's sales go back down
+app.delete('/api/shop/purchases/:id(\\d{1,9})',S,h(async(req,res)=>{
+  const r=await one(`with p as(delete from purchases where id=$1 and shop_id=$2 returning customer_id,amount,created_at),
+    k as(update cards c set spend=greatest(0,c.spend-p.amount),updated_at=now() from p where c.customer_id=p.customer_id and c.shop_id=$2),
+    d as(update shop_days sd set sales=greatest(0,sd.sales-p.amount) from p where sd.shop_id=$2 and sd.day=(p.created_at at time zone 'Asia/Kolkata')::date)
+    select amount from p`,[+req.params.id,req.uid]);
+  if(!r)throw err(404,'Already deleted');res.json({ok:true});
+}));
+/* ---- card background picture (the header is always the triangle pattern, drawn in CSS): shrunk in the shop's browser, checked here like the logo ---- */
+const CARD_VER={head:'card_head_ver',body:'card_body_ver'};
+app.put('/api/shop/card-image/:kind(body)',S,limit('cimg',30,864e5,req=>req.uid),express.raw({type:()=>true,limit:'120kb'}),h(async(req,res)=>{
+  const b=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0),t=IMG.find(([,ok])=>ok(b));if(!t)throw err(400,'Use a JPG, PNG or WebP image');const v=CARD_VER[req.params.kind];
+  const r=await one(`with i as(insert into shop_card_images values($1,$2,$3,$4) on conflict(shop_id,kind) do update set type=excluded.type,img=excluded.img)
+    update shops set ${v}=${v}+1 where id=$1 returning ${v} ver`,[req.uid,req.params.kind,t[0],b]);
+  res.json({ver:r.ver});
+}));
+app.delete('/api/shop/card-image/:kind(head|body)',S,h(async(req,res)=>{const v=CARD_VER[req.params.kind];
+  await q(`with i as(delete from shop_card_images where shop_id=$1 and kind=$2) update shops set ${v}=0 where id=$1`,[req.uid,req.params.kind]);res.json({ok:true})}));
+app.get('/api/card-img/:id(\\d{1,9})/:kind(head|body)',h(async(req,res)=>{
+  const l=await one('select type,img from shop_card_images where shop_id=$1 and kind=$2',[+req.params.id,req.params.kind]);if(!l)return res.status(404).end();
+  res.set('Cache-Control','public, max-age=31536000, immutable').type(l.type).send(l.img);
+}));
+/* ---- WhatsApp templates: up to 12 { name, text }; null = back to the built-in ones ---- */
+app.put('/api/shop/wa-templates',S,h(async(req,res)=>{
+  const t=req.body.templates;let v=null;
+  if(t!=null){if(!Array.isArray(t)||t.length>12)throw err(400,'Keep up to 12 templates');
+    v=t.map(x=>({name:String(x?.name||'').trim().slice(0,30),text:String(x?.text||'').trim().slice(0,1000)}));
+    if(v.some(x=>!x.name||!x.text))throw err(400,'Every template needs a name and a message')}
+  await q('update shops set wa_templates=$2::jsonb where id=$1',[req.uid,v&&JSON.stringify(v)]);res.json({ok:true,templates:v});
+}));
 // redeem by tapping in the list, or by scanning the customer's reward QR (which carries the code as a check)
 app.post('/api/shop/claims/:id(\\d{1,9})/redeem',S,h(async(req,res)=>{
   const code=req.body&&typeof req.body.code==='string'?req.body.code:null;
-  const r=await one(`with l as(update claims set status='redeemed',redeemed_at=now(),updated_at=now() where id=$1 and shop_id=$2 and status='earned' and expires_at>now()
+  const r=await one(`with l as(update claims set status='redeemed',redeemed_at=now(),updated_at=now() where id=$1 and shop_id=$2 and status='earned'
       and ($3::text is null or code=$3) and exists(select 1 from shops where id=$2 and not paused) returning customer_id,cycle),
     z as(select card_size from shops where id=$2),
     k as(update cards set redeemed=redeemed+1,updated_at=now(),stamps=case when l.cycle=cards.cycles and cards.stamps>=z.card_size then 0 else cards.stamps end,
       cycles=cards.cycles+(l.cycle=cards.cycles and cards.stamps>=z.card_size)::int from l,z where cards.customer_id=l.customer_id and cards.shop_id=$2),
     d as(insert into shop_days(shop_id,day,redeemed) select $2,${DAY},1 from l on conflict(shop_id,day) do update set redeemed=shop_days.redeemed+1)
     select customer_id from l`,[+req.params.id,req.uid,code]);
-  if(!r)throw err(404,'Reward not available (already redeemed, expired, or the program is paused)');res.json({ok:true});
+  if(!r)throw err(404,'Reward not available (already redeemed, or the program is paused)');res.json({ok:true});
 }));
 // add one or many customers (typed in, or from a CSV/Excel list): creates their cards automatically
 app.post('/api/shop/customers/import',S,limit('import',30,36e5,req=>req.uid),h(async(req,res)=>{

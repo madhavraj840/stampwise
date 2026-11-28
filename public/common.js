@@ -12,12 +12,40 @@ const closeSheet=()=>$('#sheet')?.remove();
 const fmtPhone=p=>p?`+91 ${p.slice(0,5)} ${p.slice(5)}`:'';
 const fmtDate=d=>d?new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'-';
 const fmtTime=d=>d?new Date(d).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'-';
-const daysLeft=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5));
 /* one stamp impression: double ring + shop glyph, slightly rotated and offset like a real hand stamp */
 function stampImg(name,i=0){
   const r=((i*53)%17)-8,dx=(((i*29)%7)-3)*.7,dy=(((i*41)%7)-3)*.7,o=(.86+((i*13)%10)/70).toFixed(2);
   return `<span class="stampimg" style="--r:${r}deg;--dx:${dx}%;--dy:${dy}%;--o:${o}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" stroke-width="1.4"/><svg x="26" y="26" width="48" height="48" viewBox="0 0 256 256" fill="currentColor">${STAMP[name]||STAMP.star}</svg></svg></span>`;
 }
+/* ---- the printed stamp card, shared by the customer app and the shop's preview. Reward spots are buttons:
+   tap = name of a global function, called as tap(shopId, rewardId, button). Stamped reward spots are gold while the
+   reward waits and green once redeemed (c.claims = rewards waiting, c.redeemed = reward ids redeemed on this card) ---- */
+const cols=n=>n<=5?n:n<=8?4:n<=10?5:6;
+const ink=c=>/^#[0-9a-f]{6}$/i.test(c.stamp_color||'')?`--stamp:${c.stamp_color};`:''; // checked again: it goes into a style attribute
+const rewardImg=r=>r.img_ver?`/api/reward-img/${r.id}?v=${r.img_ver}`:'';
+const slots=(c,tap)=>`<div class="slots" style="grid-template-columns:repeat(${cols(c.card_size)},1fr)">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
+  if(rws.length&&!wait){const live=on&&rws.find(r=>c.claims.some(l=>l.reward_id===r.id)),done=on&&!live&&rws.find(r=>(c.redeemed||[]).includes(r.id)),r=live||done||rws[0];
+    return `<button class="slot ${on?(live?'gold':done?'done':''):'gift'}" data-r="${r.id}" onclick="${tap}(${c.shop_id},${r.id},this)" aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${on?stampImg(c.stamp_icon,i):ic('gift',22)+`<small>${n}</small>`}</button>`}
+  return `<div class="slot ${rws.length?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${wait?', waiting for approval':''}"`}>${on?stampImg(c.stamp_icon,i):wait?ic('hourglass',22):n}</div>`}).join('')}</div>`;
+/* ---- the shop's card look: header colour with the triangle pattern (CSS), background picture (veiled so stamps read).
+   Customers above Regular get lv1..lv4 (their level's rank): the triangles move, glow and shine more at each level.
+   Colours and badges are checked again here because they go into style and class attributes. ---- */
+const hexOk=h=>/^#[0-9a-f]{6}$/i.test(h||'');
+const lightHex=h=>{const n=parseInt(h.slice(1),16);return .299*(n>>16)+.587*(n>>8&255)+.114*(n&255)>165};
+const headLook=c=>{const h=hexOk(c.card_head_color)?c.card_head_color:'';
+  return {cls:(h&&lightHex(h)?' light':'')+(c.tier?` lv${Math.min(4,Math.max(1,+c.tier.rank||1))} t-${badgeOf(c.tier)}`:''),style:h?`background-color:${h};`:''}};
+const bodyLook=c=>{const img=c.card_body_ver?`/api/card-img/${+c.shop_id}/body?v=${+c.card_body_ver}`:'';
+  return img?`background-image:linear-gradient(rgba(246,248,247,.8),rgba(246,248,247,.8)),url('${img}');background-size:cover;background-position:center;`:''};
+const BADGES=['silver','gold','platinum','diamond','rose','emerald'];
+// a level IS its badge: its name is the badge's name (Gold, Diamond...)
+const badgeOf=t=>BADGES.includes(t?.badge)?t.badge:'gold',bname=t=>badgeOf(t)[0].toUpperCase()+badgeOf(t).slice(1);
+// lowest level: no badge. Everyone above: "<Badge> member"
+const tierBadge=c=>c.tier?`<span class="tierbadge b-${badgeOf(c.tier)}">${ic('trophy',13)}${bname(c.tier)} member</span>`:'';
+const stampCard=(c,name,tap)=>{const h=headLook(c);return `<article class="pcard" style="${ink(c)}${bodyLook(c)}"><div class="pcard-head${h.cls}" style="${h.style}"><span class="k">Loyalty card</span><h2>${esc(c.name)}</h2>${tierBadge(c)}</div><div class="pcard-body">${slots(c,tap)}</div>
+  <div class="pcard-foot"><span>${esc(name)}</span><span>${Math.min(c.stamps,c.card_size)} / ${c.card_size}</span></div></article>`};
+// the reward's picture when the shop added one, otherwise the gift icon
+const rewardHero=(r,label)=>`<div class="reward-hero">${r.img_ver?`<img class="rimg" alt="" src="${rewardImg(r)}">`:`<span class="big">${ic('gift',30)}</span>`}<div><span class="lbl">${esc(label)}</span><h3>${esc(r.title)}</h3></div></div>`;
+function glowSlot(b){if(!b)return;b.classList.remove('glow');void b.offsetWidth;b.classList.add('glow');clearTimeout(b.gt);b.gt=setTimeout(()=>b.classList.remove('glow'),1300)}
 /* ---- storage that never throws (private mode, blocked site data): the app works without it, just slower ---- */
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const loadScript=src=>loadScript[src]||(loadScript[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete loadScript[src];s.remove();no(new Error('Could not load. Check your internet and try again.'))};document.head.append(s)}));
