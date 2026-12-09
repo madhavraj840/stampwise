@@ -19,8 +19,10 @@ const q=(s,p)=>pool.query(s,p).then(r=>r.rows), one=async(s,p)=>(await q(s,p))[0
 const err=(status,message,code)=>Object.assign(new Error(message),{status,code});
 const h=fn=>(req,res,next)=>fn(req,res,next).catch(next);
 const sha=t=>crypto.createHash('sha256').update(t).digest('hex');
-const normPhone=s=>{const d=String(s||'').replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');return /^[6-9]\d{9}$/.test(d)?d:null};
-const TODAY="date_trunc('day',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'",DAY="(now() at time zone 'Asia/Kolkata')::date";
+const {COUNTRIES,normPhone}=require('./public/countries.js'); // normPhone(text, shop country) → '+<code><number>' or null
+// "today" in the shop's own time zone. sh = the SQL parameter holding the shop id (written here, never user input)
+const TZ=sh=>`(select timezone from shops where id=${sh})`,DAY=sh=>`(now() at time zone ${TZ(sh)})::date`,
+  TODAY=sh=>`(date_trunc('day',now() at time zone ${TZ(sh)}) at time zone ${TZ(sh)})`;
 
 /* ---- rate limits ----
    limit(): in memory, per instance, free. Good enough for cheap endpoints (a serverless instance is reused for many requests).
@@ -32,11 +34,12 @@ const limit=(name,n,ms,key=req=>ipKey(req.ip))=>(req,res,next)=>{
   const k=name+':'+key(req);let e=hits.get(k);if(!e||e.reset<now)hits.set(k,e={c:0,reset:now+ms});
   ++e.c>n?res.status(429).json({error:'Too many attempts. Try again in a few minutes.'}):next();
 };
-const dbLimit=(name,n,secs,key=req=>ipKey(req.ip))=>h(async(req,res,next)=>{
+const bump=async(k,n,secs)=>{
   const r=await one(`insert into rate_limits values($1,1,now()+make_interval(secs=>$2)) on conflict(k) do update set
-    n=case when rate_limits.reset_at<now() then 1 else rate_limits.n+1 end,reset_at=case when rate_limits.reset_at<now() then excluded.reset_at else rate_limits.reset_at end returning n`,[name+':'+key(req),secs]);
-  if(r.n>n)throw err(429,'Too many attempts. Try again in a few minutes.');next();
-});
+    n=case when rate_limits.reset_at<now() then 1 else rate_limits.n+1 end,reset_at=case when rate_limits.reset_at<now() then excluded.reset_at else rate_limits.reset_at end returning n`,[k,secs]);
+  if(r.n>n)throw err(429,'Too many attempts. Try again in a few minutes.');
+};
+const dbLimit=(name,n,secs,key=req=>ipKey(req.ip))=>h(async(req,res,next)=>{await bump(name+':'+key(req),n,secs);next()});
 
 /* ---- sessions: signed cookies, no sessions table ----
    cookie = id.token_ver.issued_at.signature. Verified with a hash, no database. Once an hour the account is re-checked
@@ -59,8 +62,34 @@ async function whoIs(req,res,role){
 const auth=role=>h(async(req,res,next)=>{const id=await whoIs(req,res,role);if(!id){clear(res,role);return res.status(401).json({error:'Please sign in'})}req.uid=id;next()});
 const startSession=(res,role,a)=>issue(res,role,a.id,a.token_ver);
 
-/* ---- OTP hook: today it lets everyone through. Later: send/verify a code here and set phone_verified=true. ---- */
-async function verifyPhone(phone,body){return true}
+/* ---- email: Brevo's HTTP API (set BREVO_API_KEY and MAIL_FROM). Without a key, local runs print the email instead ---- */
+const BRAND=process.env.BRAND||'Stampwise';
+async function sendMail(to,subject,text){
+  if(!process.env.BREVO_API_KEY){if(PROD)throw err(503,'Email is not set up yet. Please contact support.');console.log(`\n[email to ${to}] ${subject}\n${text}\n`);return}
+  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',signal:AbortSignal.timeout(7000),
+    headers:{'api-key':process.env.BREVO_API_KEY,'content-type':'application/json',accept:'application/json'},
+    body:JSON.stringify({sender:{name:BRAND,email:process.env.MAIL_FROM},to:[{email:to}],subject,textContent:text})}).catch(e=>({ok:false,status:0,text:async()=>e.message}));
+  if(!r.ok){console.error('brevo',r.status,(await r.text().catch(()=>'')).slice(0,300));throw err(502,'Could not send the email. Please try again in a minute.')}
+}
+/* ---- one-time codes by email: a 6-digit code (or a long secret for reset links). Only a hash is stored; the row id is the
+   "ticket" the browser keeps. 15 minutes (reset links 30), 5 tries, single use. At most 5 emails per address per hour ---- */
+const mask=e=>e.replace(/^(.)[^@]*(@.*)$/,'$1•••$2');
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+async function sendCode(purpose,subject,to,{newEmail=null,mins=15,secret,subjectLine,body}){
+  await bump('mail:'+to,5,3600);
+  const id=crypto.randomBytes(18).toString('base64url'),code=secret||String(crypto.randomInt(100000,1000000));
+  await q(`insert into email_codes(id,purpose,subject_id,email,code_hash,expires_at) values($1,$2,$3,$4,$5,now()+make_interval(mins=>$6))`,[id,purpose,subject,newEmail,sha(SECRET+code),mins]);
+  await sendMail(to,subjectLine||`${code} is your ${BRAND} code`,body?body(code,id):`Your ${BRAND} code is ${code}\n\nIt works for ${mins} minutes. If you did not ask for it, ignore this email.`);
+  return {ticket:id,sent_to:mask(to)};
+}
+async function useCode(ticket,code,purpose){
+  const r=await one(`update email_codes set tries=tries+1 where id=$1 and purpose=$2 and used_at is null and expires_at>now() and tries<5 returning *`,[String(ticket||'').slice(0,64),purpose]);
+  if(!r)throw err(400,'This code has expired. Ask for a new one.','CODE_EXPIRED');
+  const a=Buffer.from(r.code_hash),b=Buffer.from(sha(SECRET+String(code||'').trim()));
+  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))throw err(400,r.tries>=5?'Too many wrong codes. Ask for a new one.':'That code is not right. Check the email and try again.',r.tries>=5?'CODE_EXPIRED':undefined);
+  if(!await one('update email_codes set used_at=now() where id=$1 and used_at is null returning 1',[r.id]))throw err(400,'This code was already used.','CODE_EXPIRED');
+  return r;
+}
 
 /* ---- web push (optional: set VAPID keys). Tells the shop's devices about a new request; the dashboard then syncs. ---- */
 const webpush=process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY?require('web-push'):null;
@@ -74,30 +103,61 @@ async function notifyShop(shopId,payload){
 }
 
 /* ================= CUSTOMER ================= */
-const pubC=c=>({id:c.id,name:c.name,phone:c.phone,since:c.created_at});
+const pubC=c=>({id:c.id,name:c.name,phone:c.phone,email:c.email,marketing_ok:c.marketing_ok,since:c.created_at});
 const C=auth('customer');
 const cleanName=s=>String(s||'').trim().replace(/\s+/g,' ').slice(0,60);
+const cleanEmail=s=>String(s||'').trim().toLowerCase().slice(0,200);
+const custEmail=v=>{const e=cleanEmail(v);if(e&&!EMAIL.test(e))throw err(400,'Enter a valid email');return e||null};
+const birthday=v=>{if(!v)return null;const d=new Date(String(v)+'T00:00:00Z');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||isNaN(d)||d.getUTCFullYear()<1900||d>new Date())throw err(400,'Enter a valid birthday');return v};
+/* Join (join:true) or sign in, with an email and/or a phone number (sent as +<code><number>).
+   An email or number that already has an account must be proved: a code goes to that account's email.
+   Accounts with a phone only (made before emails existed) still open with the number alone, as before. */
 app.post('/api/auth/login',dbLimit('login',20,600),h(async(req,res)=>{
-  const phone=normPhone(req.body.phone),name=cleanName(req.body.name);
-  if(!phone)throw err(400,'Enter a valid 10-digit mobile number');
-  if(!await verifyPhone(phone,req.body))throw err(401,'Verification failed');
-  let c=await one('select * from customers where phone=$1',[phone]);
-  // the PHONE NUMBER is the account. The name is just a label: new numbers need one, returning customers may leave it blank
-  if(!c){if(name.length<2)throw err(400,'New here? Add your name to create your card.','NAME_REQUIRED');
-    c=await one('insert into customers(phone,name) values($1,$2) on conflict(phone) do update set phone=excluded.phone returning *',[phone,name])}
-  else if(c.status!=='active')throw err(403,'This number is blocked. Contact the shop.');
-  else if(name.length>=2&&name!==c.name)c=await renameCustomer(c.id,name);
+  const b=req.body||{},email=custEmail(b.email),rawP=String(b.phone||'').trim(),phone=rawP?normPhone(rawP):null,name=cleanName(b.name);
+  if(rawP&&!phone)throw err(400,'Enter a valid mobile number, with its country code');
+  if(!email&&!phone)throw err(400,'Enter your email or mobile number');
+  let c=(email&&await one('select * from customers where email=$1',[email]))||(phone&&await one('select * from customers where phone=$1',[phone]));
+  if(c){
+    if(c.status!=='active')throw err(403,'This account is blocked. Contact the shop.');
+    if(c.email)return res.json(await sendCode('customer_login',c.id,c.email,{}));
+    // ponytail: a phone-only account opens with its number alone (same as before emails). Closing this needs SMS/WhatsApp codes.
+    startSession(res,'customer',c);return res.json({customer:pubC(c)});
+  }
+  if(b.join!==true)throw err(404,'No card found with that. Tap "New customer" to join.','NOT_FOUND');
+  if(name.length<2)throw err(400,'Add your name to create your card','NAME_REQUIRED');
+  if(b.terms!==true)throw err(400,'Please accept the terms and privacy policy');
+  c=await one('insert into customers(phone,email,name,birthday,marketing_ok,terms_at) values($1,$2,$3,$4,$5,now()) returning *',
+    [phone,email,name,birthday(b.birthday),b.marketing===true]).catch(e=>{if(e.code==='23505')throw err(409,'That email or number was just registered. Please try again.');throw e});
   startSession(res,'customer',c);res.json({customer:pubC(c)});
+}));
+app.post('/api/auth/verify',dbLimit('verify',30,600),h(async(req,res)=>{
+  const r=await useCode(req.body.ticket,req.body.code,'customer_login'),c=await one("select * from customers where id=$1 and status='active'",[r.subject_id]);
+  if(!c)throw err(403,'This account is blocked. Contact the shop.');
+  startSession(res,'customer',c);res.json({customer:pubC(c)});
+}));
+// add or change my email: a code goes to the NEW address first
+app.post('/api/me/email',C,h(async(req,res)=>{
+  const e=custEmail(req.body.email);if(!e)throw err(400,'Enter your email');
+  if(await one('select 1 from customers where email=$1 and id<>$2',[e,req.uid]))throw err(409,'This email is already used by another account');
+  res.json(await sendCode('customer_email',req.uid,e,{newEmail:e}));
+}));
+app.post('/api/me/email/verify',C,h(async(req,res)=>{
+  const r=await useCode(req.body.ticket,req.body.code,'customer_email');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
+  const c=await one('update customers set email=$2 where id=$1 returning *',[req.uid,r.email]).catch(e=>{if(e.code==='23505')throw err(409,'This email is already used by another account');throw e});
+  res.json({customer:pubC(c)});
 }));
 // a new name must reach every shop's synced list, so the cards are touched too
 const renameCustomer=(id,name)=>one('with k as(update cards set updated_at=now() where customer_id=$1) update customers set name=$2 where id=$1 returning *',[id,name]);
 app.post('/api/auth/logout',(req,res)=>{clear(res,'customer');res.json({ok:true})});
-app.patch('/api/me',C,h(async(req,res)=>{const name=cleanName(req.body.name);if(name.length<2)throw err(400,'Name is too short');res.json({customer:pubC(await renameCustomer(req.uid,name))})}));
+app.patch('/api/me',C,h(async(req,res)=>{
+  if(typeof req.body.marketing==='boolean')return res.json({customer:pubC(await one('update customers set marketing_ok=$2 where id=$1 returning *',[req.uid,req.body.marketing]))});
+  const name=cleanName(req.body.name);if(name.length<2)throw err(400,'Name is too short');res.json({customer:pubC(await renameCustomer(req.uid,name))})}));
 // delete my account: name and number are erased; shops keep an anonymous record of rewards they gave
 app.delete('/api/me',C,h(async(req,res)=>{
   await q(`with a as(update cards set removed_at=now(),updated_at=now() where customer_id=$1),
     b as(update stamp_requests set status='declined',decided_at=now() where customer_id=$1 and status='pending')
-    update customers set status='deleted',phone=null,name='Deleted customer',token_ver=token_ver+1 where id=$1`,[req.uid]);
+    update customers set status='deleted',phone=null,email=null,birthday=null,marketing_ok=false,name='Deleted customer',token_ver=token_ver+1 where id=$1`,[req.uid]);
   clear(res,'customer');res.json({ok:true});
 }));
 // a shop can be found by its link slug, its short code, or a pasted link
@@ -106,8 +166,10 @@ const findShop=async key=>{key=String(key||'').trim();const m=key.match(/\/s\/([
 // public, cached at the CDN for 5 minutes: QR scans by logged-out visitors cost almost nothing
 app.get('/api/shop-public/:key',limit('lookup',60,6e5),h(async(req,res)=>{
   const s=await findShop(req.params.key);if(!s)throw err(404,'This QR code or shop code is not valid');
-  res.set('Cache-Control','public, max-age=300, s-maxage=300').json({id:s.id,name:s.name,slug:s.slug,paused:s.paused,logo_ver:s.logo_ver});
+  res.set('Cache-Control','public, max-age=300, s-maxage=300').json({id:s.id,name:s.name,slug:s.slug,paused:s.paused,logo_ver:s.logo_ver,country:s.country});
 }));
+// the visitor's country (from Vercel's edge), to pre-pick the phone country and currency
+app.get('/api/geo',(req,res)=>res.set('Cache-Control','private, no-store').json({country:String(req.headers['x-vercel-ip-country']||'').slice(0,2).toUpperCase()}));
 // logos: immutable per version (?v=logo_ver), so browsers and the CDN fetch each one once
 app.get('/api/logo/:id(\\d{1,9})',h(async(req,res)=>{
   const l=await one('select type,img from shop_logos where shop_id=$1',[+req.params.id]);if(!l)return res.status(404).end();
@@ -122,7 +184,7 @@ const TMIN=w=>`coalesce((select min_spend from reward_tiers where id=${w}.tier_i
 const VISIBLE=(shop,spend,w='w')=>`${w}.shop_id=${shop} and ${w}.active and ${TMIN(w)}<=${spend}
   and not exists(select 1 from rewards w2 join reward_tiers t2 on t2.id=w2.tier_id where w2.shop_id=${shop} and w2.active
     and w2.stamps_required=${w}.stamps_required and t2.min_spend<=${spend} and t2.min_spend>${TMIN(w)})`;
-const money=v=>{if(v==null||v==='')return 0;const n=Math.round(+v);if(!(n>=1&&n<=1e7))throw err(400,'Enter the amount in whole rupees (1 to 1,00,00,000)');return n};
+const money=v=>{if(v==null||v==='')return 0;const n=Math.round(+v);if(!(n>=1&&n<=1e7))throw err(400,'Enter the amount as a whole number (1 to 10,000,000)');return n};
 async function decide(id,shopId,ok,amt=0){
   // ONE statement: decide the request, log the bill (optional), add the stamp, give every reward reached or passed this cycle
   // (once each, for the customer's level AFTER this bill), stop at card_size (a full card stays full until its reward is redeemed),
@@ -141,7 +203,7 @@ async function decide(id,shopId,ok,amt=0){
       visits=c.visits+1,last_visit=now(),updated_at=now(),earned=c.earned+(select count(*) from cl)
       from r,k,s where c.customer_id=r.customer_id and c.shop_id=$2 returning 1),
     p as(insert into purchases(shop_id,customer_id,amount,request_id) select $2,r.customer_id,$4,$1 from r,u where $4::int>0),
-    d as(insert into shop_days(shop_id,day,stamps,earned,sales) select $2,${DAY},1,(select count(*) from cl),$4 from u
+    d as(insert into shop_days(shop_id,day,stamps,earned,sales) select $2,${DAY("$2")},1,(select count(*) from cl),$4 from u
       on conflict(shop_id,day) do update set stamps=shop_days.stamps+1,earned=shop_days.earned+excluded.earned,sales=shop_days.sales+excluded.sales returning 1)
     select r.customer_id,(select count(*) from cl)::int earned,(select count(*) from d)::int d from r`,[id,shopId,ok?'approved':'declined',ok?amt:0]);
   if(!r)throw err(404,'This request was already handled');return r;
@@ -161,12 +223,12 @@ async function requestStamp(uid,s){
       where cards.removed_at is not null or (cards.stamps>=(select card_size from shops where id=$2)
         and not exists(select 1 from claims l where l.customer_id=$1 and l.shop_id=$2 and l.cycle=cards.cycles and l.status='earned'))
       returning (xmax=0) ins),
-    nd as(insert into shop_days(shop_id,day,new_customers) select $2,${DAY},1 from c where ins on conflict(shop_id,day) do update set new_customers=shop_days.new_customers+1),
+    nd as(insert into shop_days(shop_id,day,new_customers) select $2,${DAY("$2")},1 from c where ins on conflict(shop_id,day) do update set new_customers=shop_days.new_customers+1),
     chk as(select (select status from cu) cst,
       -- full card whose reward is still waiting: redeem first
       (exists(select 1 from cards k,shops s where s.id=$2 and k.customer_id=$1 and k.shop_id=$2 and k.stamps>=s.card_size) and not exists(select 1 from c)) "full",
       exists(select 1 from stamp_requests where customer_id=$1 and shop_id=$2 and status='pending') pending,
-      ($3 and exists(select 1 from stamp_requests where customer_id=$1 and shop_id=$2 and status='approved' and decided_at>=${TODAY})) today,
+      ($3 and exists(select 1 from stamp_requests where customer_id=$1 and shop_id=$2 and status='approved' and decided_at>=${TODAY("$2")})) today,
       ($4 and exists(select 1 from stamp_requests where customer_id=$1 and shop_id=$2 and status='declined' and decided_at>now()-make_interval(mins=>${COOLDOWN_MIN}))) cooldown,
       ($4 and (select count(*) from stamp_requests where customer_id=$1 and shop_id=$2 and created_at>now()-interval '1 hour')>=${MAX_PER_HOUR}) hour_limit,
       ($4 and (select count(*) from stamp_requests where customer_id=$1 and created_at>now()-interval '1 day')>=${MAX_PER_DAY}) day_limit),
@@ -213,44 +275,69 @@ app.get('/api/rewards',C,h(async(req,res)=>res.json(await q(`select c.id,c.title
   from claims c join shops s on s.id=c.shop_id where c.customer_id=$1 order by c.earned_at desc limit 200`,[req.uid]))));
 
 /* ================= SHOP ================= */
-const SUPPORT=(process.env.SUPPORT_WHATSAPP||'').replace(/\D/g,'').replace(/^(?=\d{10}$)/,'91');
 const scrypt=require('util').promisify(crypto.scrypt),PW_MAX=200; // async: never blocks other requests; max length: a 1 MB password burns CPU
 const hashPw=async(p,salt=crypto.randomBytes(16).toString('hex'))=>salt+':'+(await scrypt(p,salt,64)).toString('hex');
 const checkPw=async(p,st)=>{if(p.length>PW_MAX)return false;const[s,k]=st.split(':'),a=Buffer.from(k,'hex'),b=await scrypt(p,s,64);return a.length===b.length&&crypto.timingSafeEqual(a,b)};
 const pwProblem=pw=>pw.length<8?'at least 8 characters':pw.length>PW_MAX?`at most ${PW_MAX} characters`:null;
 const slugify=s=>(s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'shop')+'-'+crypto.randomBytes(2).toString('hex');
 const genCode=()=>Array.from(crypto.randomBytes(6),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
-const cleanEmail=s=>String(s||'').trim().toLowerCase().slice(0,200);
+/* a shop's country (phone prefix), currency and time zone. Only the ones sent are checked and returned */
+const COUNTRY=new Set(COUNTRIES.map(c=>c.cc)),CURRENCY=new Set([...Intl.supportedValuesOf('currency'),...COUNTRIES.map(c=>c.cur)]);
+async function region(b){const o={};
+  if(b.country!=null){if(!COUNTRY.has(b.country))throw err(400,'Pick your country');o.country=b.country}
+  if(b.currency!=null){if(!CURRENCY.has(b.currency))throw err(400,'Pick your currency');o.currency=b.currency}
+  // the database does the day maths, so it must know the zone too
+  if(b.timezone!=null){const tz=String(b.timezone).slice(0,64);if(!tz||!await one('select now() at time zone $1 t',[tz]).catch(()=>null))throw err(400,'Pick your time zone');o.timezone=tz}
+  return o}
+const shopEmail=v=>{const e=cleanEmail(v);if(!EMAIL.test(e))throw err(400,'Enter a valid email');return e};
+/* sign up → a 6-digit code is emailed → /verify logs in. Until then the account cannot log in (login sends a fresh code) */
 app.post('/api/shop/signup',dbLimit('signup',10,3600),h(async(req,res)=>{
-  const name=String(req.body.name||'').trim().slice(0,80),email=cleanEmail(req.body.email),pw=String(req.body.password||'');
+  const b=req.body||{},name=String(b.name||'').trim().slice(0,80),email=shopEmail(b.email),pw=String(b.password||'');
   if(name.length<2)throw err(400,'Enter your shop name');
-  if(!/^\S+@\S+\.\S+$/.test(email))throw err(400,'Enter a valid email');
   if(pwProblem(pw))throw err(400,'Password must be '+pwProblem(pw));
-  if(await one('select 1 from shops where email=$1',[email]))throw err(409,'This email is already registered');
-  let s;for(let i=0;i<5&&!s;i++)try{s=await one('insert into shops(slug,code,name,email,pass_hash,phone) values($1,$2,$3,$4,$5,$6) returning id,token_ver',[slugify(name),genCode(),name,email,await hashPw(pw),normPhone(req.body.phone)])}catch(e){if(e.code!=='23505')throw e}
+  const g=await region({country:b.country||'IN',currency:b.currency||'INR',timezone:b.timezone||'Asia/Kolkata'});
+  // an unconfirmed sign-up never got in, so a new sign-up with the same email replaces it (nobody can hold an email they do not own)
+  await q('delete from shops where email=$1 and email_verified_at is null',[email]);
+  if(await one('select 1 from shops where email=$1',[email]))throw err(409,'This email is already registered. Log in instead.');
+  let s;for(let i=0;i<5&&!s;i++)try{s=await one('insert into shops(slug,code,name,email,pass_hash,phone,country,currency,timezone) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id',
+    [slugify(name),genCode(),name,email,await hashPw(pw),normPhone(b.phone,g.country),g.country,g.currency,g.timezone])}catch(e){if(e.code!=='23505')throw e}
   if(!s)throw err(500,'Could not create shop, try again');
-  startSession(res,'shop',s);res.json({ok:true});
+  res.json({verify:true,...await sendCode('shop_verify',s.id,email,{})});
 }));
 app.post('/api/shop/login',dbLimit('shop-login',15,600),dbLimit('shop-login-email',10,900,req=>cleanEmail(req.body.email)),h(async(req,res)=>{
-  const s=await one('select id,pass_hash,token_ver,status from shops where email=$1',[cleanEmail(req.body.email)]);
+  const s=await one('select id,email,pass_hash,token_ver,status,email_verified_at from shops where email=$1',[cleanEmail(req.body.email)]);
   if(!s||!await checkPw(String(req.body.password||''),s.pass_hash))throw err(401,'Wrong email or password');
   if(s.status!=='active')throw err(403,'This shop account is suspended. Contact support.');
+  if(!s.email_verified_at)return res.json({verify:true,...await sendCode('shop_verify',s.id,s.email,{})});
+  startSession(res,'shop',s);res.json({ok:true});
+}));
+app.post('/api/shop/verify',dbLimit('verify',30,600),h(async(req,res)=>{
+  const r=await useCode(req.body.ticket,req.body.code,'shop_verify');
+  const s=await one("update shops set email_verified_at=coalesce(email_verified_at,now()) where id=$1 and status='active' returning id,token_ver",[r.subject_id]);
+  if(!s)throw err(403,'This shop account is suspended. Contact support.');
   startSession(res,'shop',s);res.json({ok:true});
 }));
 app.post('/api/shop/logout',(req,res)=>{clear(res,'shop');res.json({ok:true})});
-// "Forgot password": the shop picks a NEW password, stored hashed in a pending request; the admin panel approves it
-app.post('/api/shop/reset-request',dbLimit('reset',5,3600),h(async(req,res)=>{
-  const email=cleanEmail(req.body.email),pw=String(req.body.password||'');
-  if(!/^\S+@\S+\.\S+$/.test(email))throw err(400,'Enter your shop email');
-  if(pwProblem(pw))throw err(400,'New password must be '+pwProblem(pw));
-  const ref=String(crypto.randomInt(100000,1000000)),hash=await hashPw(pw),s=await one('select id,name,phone from shops where email=$1',[email]);
-  // same answer whether or not the email exists, so nobody can probe which emails are registered
-  if(s)await q('insert into password_resets(shop_id,ref,email,shop_name,shop_phone,new_pass_hash) values($1,$2,$3,$4,$5,$6)',[s.id,ref,email,s.name,s.phone,hash]);
-  res.json({ok:true,code:'RST-'+ref,support:SUPPORT||null});
+/* forgot password: a link valid for 30 minutes, used once, is emailed. The answer is the same whether or not the email
+   has an account, so nobody can find out which emails are registered */
+app.post('/api/shop/forgot',dbLimit('reset',5,3600),h(async(req,res)=>{
+  const email=shopEmail(req.body.email),s=await one('select id from shops where email=$1',[email]);
+  if(s)await sendCode('shop_reset',s.id,email,{mins:30,secret:crypto.randomBytes(24).toString('base64url'),subjectLine:`Reset your ${BRAND} password`,
+    body:(code,id)=>`Someone (hopefully you) asked to reset the password of your ${BRAND} shop account.\n\nChoose a new password here (the link works once, for 30 minutes):\n${BASE(req)}/shop#reset=${id}.${code}\n\nIf it was not you, ignore this email: your password stays the same.`})
+    .catch(e=>console.error('reset mail:',e.message));
+  res.json({ok:true});
+}));
+app.post('/api/shop/reset',dbLimit('verify',30,600),h(async(req,res)=>{
+  const pw=String(req.body.password||'');if(pwProblem(pw))throw err(400,'New password must be '+pwProblem(pw));
+  const r=await useCode(req.body.ticket,req.body.code,'shop_reset');
+  // the link proves the email too. token_ver+1 signs out every other device
+  const s=await one('update shops set pass_hash=$2,token_ver=token_ver+1,email_verified_at=coalesce(email_verified_at,now()) where id=$1 returning id,token_ver,status',[r.subject_id,await hashPw(pw)]);
+  if(!s||s.status!=='active')throw err(403,'This shop account is suspended. Contact support.');
+  startSession(res,'shop',s);res.json({ok:true});
 }));
 const S=auth('shop');
 const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
-const ME='id,slug,code,name,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,plan,paused,status,review_url,instagram,whatsapp,logo_ver,created_at';
+const ME='id,slug,code,name,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,plan,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',S,h(async(req,res)=>{
@@ -264,9 +351,9 @@ app.get('/api/shop/sync',S,h(async(req,res)=>{
     full?one(`select ${ME} from shops where id=$1`,[id]):null,
     full?q('select id,title,stamps_required,img_ver,tier_id from rewards where shop_id=$1 and active order by stamps_required,id',[id]):null,
     full?q('select id,min_spend,badge from reward_tiers where shop_id=$1 order by min_spend',[id]):null,
-    q(`select r.id,r.created_at,r.customer_id,c.name,c.phone,k.stamps,k.visits from stamp_requests r join customers c on c.id=r.customer_id
+    q(`select r.id,r.created_at,r.customer_id,c.name,c.phone,c.email,k.stamps,k.visits from stamp_requests r join customers c on c.id=r.customer_id
       join cards k on k.customer_id=r.customer_id and k.shop_id=r.shop_id where r.shop_id=$1 and r.status='pending' order by r.created_at limit 200`,[id]),
-    q(`select c.id,c.name,c.phone,k.stamps,k.visits,k.cycles,k.earned,k.redeemed,k.spend::int spend,k.created_at joined,k.last_visit,k.updated_at u,k.removed_at is not null removed
+    q(`select c.id,c.name,c.phone,c.email,to_char(c.birthday,'YYYY-MM-DD') birthday,c.marketing_ok offers,k.stamps,k.visits,k.cycles,k.earned,k.redeemed,k.spend::int spend,k.created_at joined,k.last_visit,k.updated_at u,k.removed_at is not null removed
       from cards k join customers c on c.id=k.customer_id where k.shop_id=$1 and ${cw} order by k.updated_at,k.customer_id limit ${L}`,[id,...cp]),
     q(`select id,customer_id,title,code,status,earned_at,redeemed_at,updated_at u from claims l
       where shop_id=$1 and ${lw} order by updated_at,id limit ${L}`,[id,...lp])]);
@@ -290,7 +377,8 @@ app.patch('/api/shop/settings',S,h(async(req,res)=>{
   let rv=str(b.review_url,300),ig=str(b.instagram,100),wa=str(b.whatsapp,20);
   if(rv&&!REVIEW.test(rv))throw err(400,'Paste your Google review link (it starts with https://g.page or https://maps.app.goo.gl)');
   if(ig!=null){ig=ig.replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/^@/,'').replace(/[/?#].*$/,'');if(ig&&!/^[A-Za-z0-9._]{1,30}$/.test(ig))throw err(400,'Enter your Instagram username')}
-  if(wa!=null&&wa){const d=wa.replace(/\D/g,'');wa=normPhone(d)?'91'+normPhone(d):/^\d{11,15}$/.test(d)?d:null;if(!wa)throw err(400,'Enter a valid WhatsApp number')}
+  const g=await region({country:b.country,currency:b.currency,timezone:b.timezone});
+  if(wa!=null&&wa){wa=normPhone(wa,g.country||(await one('select country from shops where id=$1',[req.uid])).country)?.slice(1);if(!wa)throw err(400,'Enter a valid WhatsApp number')} // stored without the +, as wa.me wants it
   // stamp colour: '#rrggbb', or '' for the default blue; not sent = unchanged
   const hex=(v,what)=>{const c=str(v,7)?.toLowerCase()??null;if(c&&!/^#[0-9a-f]{6}$/.test(c))throw err(400,'Pick a '+what);return c};
   const col=hex(b.stamp_color,'stamp colour'),head=hex(b.card_head_color,'card colour');
@@ -298,8 +386,9 @@ app.patch('/api/shop/settings',S,h(async(req,res)=>{
     auto_approve=coalesce($7,auto_approve),multi_per_day=coalesce($8,multi_per_day),stamp_icon=coalesce($9,stamp_icon),
     review_url=case when $10::text is null then review_url else nullif($10,'') end,instagram=case when $11::text is null then instagram else nullif($11,'') end,
     whatsapp=case when $12::text is null then whatsapp else nullif($12,'') end,stamp_color=case when $13::text is null then stamp_color else nullif($13,'') end,
-    card_head_color=case when $14::text is null then card_head_color else nullif($14,'') end where id=$1`,
-    [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,bool(b.auto_approve),bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa,col,head]);
+    card_head_color=case when $14::text is null then card_head_color else nullif($14,'') end,
+    country=coalesce($15,country),currency=coalesce($16,currency),timezone=coalesce($17,timezone) where id=$1`,
+    [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,bool(b.auto_approve),bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa,col,head,g.country,g.currency,g.timezone]);
   res.json({ok:true});
 }));
 // pause switch: stops stamps, approvals and redemptions until the shop resumes. Waiting requests are closed
@@ -370,7 +459,7 @@ app.post('/api/shop/customers/:id(\\d{1,9})/purchases',S,limit('purchase',300,36
   const a=money(req.body.amount);if(!a)throw err(400,'Enter the bill amount');
   const r=await one(`with k as(update cards set spend=spend+$3,updated_at=now() where customer_id=$1 and shop_id=$2 and removed_at is null returning customer_id),
     p as(insert into purchases(shop_id,customer_id,amount) select $2,customer_id,$3 from k returning id),
-    d as(insert into shop_days(shop_id,day,sales) select $2,${DAY},$3 from k on conflict(shop_id,day) do update set sales=shop_days.sales+excluded.sales)
+    d as(insert into shop_days(shop_id,day,sales) select $2,${DAY("$2")},$3 from k on conflict(shop_id,day) do update set sales=shop_days.sales+excluded.sales)
     select (select id from p) id`,[+req.params.id,req.uid,a]);
   if(!r?.id)throw err(404,'Customer not found');res.json({ok:true});
 }));
@@ -379,7 +468,7 @@ app.get('/api/shop/customers/:id(\\d{1,9})/purchases',S,h(async(req,res)=>res.js
 app.delete('/api/shop/purchases/:id(\\d{1,9})',S,h(async(req,res)=>{
   const r=await one(`with p as(delete from purchases where id=$1 and shop_id=$2 returning customer_id,amount,created_at),
     k as(update cards c set spend=greatest(0,c.spend-p.amount),updated_at=now() from p where c.customer_id=p.customer_id and c.shop_id=$2),
-    d as(update shop_days sd set sales=greatest(0,sd.sales-p.amount) from p where sd.shop_id=$2 and sd.day=(p.created_at at time zone 'Asia/Kolkata')::date)
+    d as(update shop_days sd set sales=greatest(0,sd.sales-p.amount) from p where sd.shop_id=$2 and sd.day=(p.created_at at time zone ${TZ("$2")})::date)
     select amount from p`,[+req.params.id,req.uid]);
   if(!r)throw err(404,'Already deleted');res.json({ok:true});
 }));
@@ -413,15 +502,15 @@ app.post('/api/shop/claims/:id(\\d{1,9})/redeem',S,h(async(req,res)=>{
     z as(select card_size from shops where id=$2),
     k as(update cards set redeemed=redeemed+1,updated_at=now(),stamps=case when l.cycle=cards.cycles and cards.stamps>=z.card_size then 0 else cards.stamps end,
       cycles=cards.cycles+(l.cycle=cards.cycles and cards.stamps>=z.card_size)::int from l,z where cards.customer_id=l.customer_id and cards.shop_id=$2),
-    d as(insert into shop_days(shop_id,day,redeemed) select $2,${DAY},1 from l on conflict(shop_id,day) do update set redeemed=shop_days.redeemed+1)
+    d as(insert into shop_days(shop_id,day,redeemed) select $2,${DAY("$2")},1 from l on conflict(shop_id,day) do update set redeemed=shop_days.redeemed+1)
     select customer_id from l`,[+req.params.id,req.uid,code]);
   if(!r)throw err(404,'Reward not available (already redeemed, or the program is paused)');res.json({ok:true});
 }));
 // add one or many customers (typed in, or from a CSV/Excel list): creates their cards automatically
 app.post('/api/shop/customers/import',S,limit('import',30,36e5,req=>req.uid),h(async(req,res)=>{
   const rows=Array.isArray(req.body.rows)?req.body.rows:[];if(!rows.length)throw err(400,'No customers to add');if(rows.length>2000)throw err(400,'Please import 2000 customers or fewer at a time');
-  const sh=await one('select card_size from shops where id=$1',[req.uid]),seen=new Set(),ok=[],bad=[];
-  rows.forEach((r,i)=>{const p=normPhone(r.phone),n=cleanName(r.name)||'Customer',st=Math.min(Math.max(parseInt(r.stamps)||0,0),sh.card_size-1);
+  const sh=await one('select card_size,country from shops where id=$1',[req.uid]),seen=new Set(),ok=[],bad=[];
+  rows.forEach((r,i)=>{const p=normPhone(r.phone,sh.country),n=cleanName(r.name)||'Customer',st=Math.min(Math.max(parseInt(r.stamps)||0,0),sh.card_size-1);
     if(!p)bad.push({row:r.row||i+1,reason:'Invalid mobile number'});else if(seen.has(p))bad.push({row:r.row||i+1,reason:'Duplicate number in the list'});else{seen.add(p);ok.push([p,n,st])}});
   if(!ok.length)return res.json({total:rows.length,cards_added:0,already:0,invalid:bad});
   const r=await one(`with input as(select * from unnest($1::text[],$2::text[],$3::int[]) as t(phone,name,stamps)),
@@ -429,7 +518,7 @@ app.post('/api/shop/customers/import',S,limit('import',30,36e5,req=>req.uid),h(a
     allc as(select id,phone from ins union select c.id,c.phone from customers c join input i on i.phone=c.phone where c.status='active'),
     cd as(insert into cards(customer_id,shop_id,stamps,visits) select a.id,$4,i.stamps,i.stamps from allc a join input i on i.phone=a.phone
       on conflict(customer_id,shop_id) do update set removed_at=null,stamps=excluded.stamps,updated_at=now() where cards.removed_at is not null returning customer_id),
-    nd as(insert into shop_days(shop_id,day,new_customers) select $4,${DAY},count(*) from cd having count(*)>0
+    nd as(insert into shop_days(shop_id,day,new_customers) select $4,${DAY("$4")},count(*) from cd having count(*)>0
       on conflict(shop_id,day) do update set new_customers=shop_days.new_customers+excluded.new_customers)
     select (select count(*) from cd)::int cards_added`,[ok.map(x=>x[0]),ok.map(x=>x[1]),ok.map(x=>x[2]),req.uid]);
   // whether a number already used the app is NOT returned: that would leak other shops' customers
@@ -449,8 +538,13 @@ app.post('/api/shop/password',S,limit('acct',10,9e5,req=>req.uid),h(async(req,re
   startSession(res,'shop',await one('update shops set pass_hash=$2,token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid,await hashPw(pw)]));res.json({ok:true});
 }));
 app.post('/api/shop/email',S,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
-  await reauth(req);const email=cleanEmail(req.body.email);if(!/^\S+@\S+\.\S+$/.test(email))throw err(400,'Enter a valid email');
-  try{await q('update shops set email=$2 where id=$1',[req.uid,email])}catch(e){if(e.code==='23505')throw err(409,'This email is already registered');throw e}
+  await reauth(req);const email=shopEmail(req.body.email);
+  if(await one('select 1 from shops where email=$1 and id<>$2',[email,req.uid]))throw err(409,'This email is already registered');
+  res.json(await sendCode('shop_email',req.uid,email,{newEmail:email})); // the new address must be confirmed first
+}));
+app.post('/api/shop/email/verify',S,h(async(req,res)=>{
+  const r=await useCode(req.body.ticket,req.body.code,'shop_email');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
+  try{await q('update shops set email=$2 where id=$1',[req.uid,r.email])}catch(e){if(e.code==='23505')throw err(409,'This email is already registered');throw e}
   res.json({ok:true});
 }));
 app.post('/api/shop/logout-all',S,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
@@ -467,13 +561,16 @@ app.get('/api/cron/daily',h(async(req,res)=>{
   if(!process.env.CRON_SECRET||req.headers.authorization!==`Bearer ${process.env.CRON_SECRET}`)return res.status(401).end();
   await q(`delete from rate_limits where reset_at<now()`);
   await q(`update password_resets set status='expired',resolved_at=now() where status='pending' and requested_at<now()-interval '2 days'`);
+  await q(`delete from email_codes where expires_at<now()-interval '1 day'`);
+  await q(`delete from shops where email_verified_at is null and created_at<now()-interval '7 days'`); // sign-ups never confirmed
   await q(`delete from stamp_requests where status='declined' and decided_at<now()-interval '180 days'`);
   res.json({ok:true});
 }));
 
 /* ================= PAGES (on Vercel these are served by the CDN, see vercel.json) ================= */
 const pub=f=>(q,r)=>r.sendFile(path.join(__dirname,'public',f));
-app.get('/healthz',(q,r)=>r.send('ok'));
+// uptime monitors call this: it answers only when the database does
+app.get('/healthz',h(async(q,r)=>{await one('select 1');r.set('Cache-Control','no-store').send('ok')}));
 app.get(['/','/s/:slug'],pub('customer.html'));app.get('/shop',pub('shop.html'));app.get('/privacy',pub('privacy.html'));
 app.use(express.static(path.join(__dirname,'public'),{maxAge:PROD?'1h':0}));
 app.use('/api',(q,r)=>r.status(404).json({error:'Not found'}));

@@ -9,9 +9,19 @@ async function api(url,method='GET',body){
 function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(t.t);t.t=setTimeout(()=>t.hidden=true,3200)}
 function sheet(html,mid){closeSheet();const b=document.createElement('div');b.className='bg'+(mid?' mid':'');b.id='sheet';b.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><button class="back x" aria-label="Close" onclick="closeSheet()" style="padding:0 10px">${ic('x',22)}</button>${html}</div>`;b.onclick=e=>{if(e.target===b)closeSheet()};document.body.append(b)}
 const closeSheet=()=>$('#sheet')?.remove();
-const fmtPhone=p=>p?`+91 ${p.slice(0,5)} ${p.slice(5)}`:'';
-const fmtDate=d=>d?new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'-';
-const fmtTime=d=>d?new Date(d).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'-';
+/* ---- countries (countries.js): pickers, phone numbers, money ---- */
+const cName=cc=>{try{return new Intl.DisplayNames(undefined,{type:'region'}).of(cc)}catch{return cc}};
+const countryOpts=(sel,dial)=>COUNTRIES.map(c=>[c,cName(c.cc)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([c,n])=>`<option value="${c.cc}" ${c.cc===sel?'selected':''}>${esc(n)}${dial?' +'+c.dial:''}</option>`).join('');
+const curOf=cc=>(COUNTRIES.find(c=>c.cc===cc)||{}).cur||'USD';
+// '+447700900123' → '+44 7700900123' (the longest country code that fits). Old cached numbers without + are Indian
+const fmtPhone=p=>{if(!p)return '';if(p[0]!=='+')p='+91'+p;const k=COUNTRIES.map(c=>c.dial).filter(d=>p.startsWith('+'+d)).sort((a,b)=>b.length-a.length)[0];return k?`+${k} ${p.slice(k.length+1)}`:p};
+// whole amounts in the shop's currency: ₹1,200 · £12 · €40
+const money=(n,cur)=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur||'INR',maximumFractionDigits:0,minimumFractionDigits:0}).format(+n||0)}catch{return (cur||'')+' '+(+n||0)}};
+const curSym=cur=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur||'INR'}).formatToParts(0).find(p=>p.type==='currency').value}catch{return cur||''}};
+// the 6-digit code box used after an email code is sent
+const codeBox=(id='code')=>`<input id="${id}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="font:600 28px var(--mono);letter-spacing:.3em;text-align:center">`;
+const fmtDate=d=>d?new Date(d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'-';
+const fmtTime=d=>d?new Date(d).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'-';
 /* one stamp impression: double ring + shop glyph, slightly rotated and offset like a real hand stamp */
 function stampImg(name,i=0){
   const r=((i*53)%17)-8,dx=(((i*29)%7)-3)*.7,dy=(((i*41)%7)-3)*.7,o=(.86+((i*13)%10)/70).toFixed(2);

@@ -14,7 +14,7 @@ Built to run free on **Vercel Hobby + Neon Free** (it also runs on any Node host
    - `DATABASE_URL` = pooled string; `DATABASE_URL_UNPOOLED` = direct string (migrations only)
    - `BASE_URL=https://loyalty.bunkwise.in`, `NODE_ENV=production`, `TRUST_PROXY=1`, `DB_POOL_MAX=4`
    - `SESSION_SECRET`, `CRON_SECRET`: each `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   - `SUPPORT_WHATSAPP` (digits, with 91)
+   - email (Brevo): `BREVO_API_KEY`, `MAIL_FROM=no-reply@<your authenticated sending domain>`. Without them, shop sign-up, password reset and customer codes fail in production (locally the email is printed to the console instead)
    - optional shop push alerts: `npx web-push generate-vapid-keys` → `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=mailto:you@…`
 3. **Vercel project 2 (`bunkwise-admin`):** import the same repo again, root directory = **`admin`**, region `sin1`. Env vars: `STAMPWISE_DATABASE_URL` (pooled), `STAMPWISE_DATABASE_URL_UNPOOLED` (direct), `ADMIN_SECRET` (32+ random chars, keep it safe: it encrypts 2FA secrets), `NODE_ENV=production`.
 4. **DNS** (where bunkwise.in is managed): `CNAME loyalty → cname.vercel-dns.com` and `CNAME admin → cname.vercel-dns.com`. Add each domain in its Vercel project (Settings → Domains).
@@ -29,7 +29,7 @@ Vercel Hobby is for non-commercial use. Move to Pro (or any Node host) before ch
 - **New-request alerts:** web push when VAPID keys are set, otherwise a small sync every 60 s, only while the tab is visible and someone used it in the last 10 minutes. A paused shop stops syncing.
 - **Customers** see their last home screen instantly from the phone, and only poll (every 3 s, max 10 minutes, only while the screen is open) while a stamp request is waiting, or while they hold up a full card for the shop to redeem.
 - QR codes are drawn and read in the browser; logos are shrunk to 256 px in the browser; public shop info and logos are CDN-cached.
-- A daily cron (`/api/cron/daily`) cleans rate limits, expires old reset requests and deletes declined requests older than 180 days.
+- A daily cron (`/api/cron/daily`) cleans rate limits and old email codes, removes shop sign-ups never confirmed after 7 days, and deletes declined requests older than 180 days.
 
 ## Anti-fraud (cheap, built in)
 **Currently OFF for testing.** Set `STAMP_LIMITS=on` in the Vercel env vars and redeploy to turn the limits below back on.
@@ -51,11 +51,11 @@ Numbered files in `migrations/` run once each, in order, in a transaction (`npm 
 ## Moving providers
 Everything host-specific is an env var. Any Postgres works. Move the DB: `pg_dump --no-owner --no-acl "$OLD" > dump.sql; psql "$NEW" < dump.sql`, change the URLs. Move the app: the `Dockerfile` runs anywhere (keep `BASE_URL` so printed QR codes keep working).
 
-## Shop password resets
-After two wrong passwords the shop login offers **Reset via WhatsApp**: the shop picks a new password (stored hashed, pending) and WhatsApp opens with a request code. Check the message comes from the shop's registered phone, then approve it in **admin → Password resets**. Requests expire after 2 days.
-
-## Adding OTP later
-`verifyPhone(phone, body)` in `app.js` is the single hook every customer login goes through; `customers.phone_verified` already exists.
+## Email codes and password resets
+- **Shops** confirm their email with a 6-digit code before their first login (shops created before this are trusted). **Forgot password?** emails a link that works once, for 30 minutes; using it signs out other devices. Changing the login email needs a code sent to the new address.
+- **Customers** join with a name and an email and/or a mobile number (any country, stored as `+<code><number>`), optional birthday, required terms box and optional offers box. Typing an email or number that already has a card sends a code to that card's email before it opens, so nobody can open another person's card by typing their email.
+- Codes are stored hashed in `email_codes` (15 minutes, 5 tries, single use); at most 5 emails per address per hour.
+- Old WhatsApp reset requests (admin → Password resets) are no longer created.
 
 ## Card size
 The card has as many stamps as the shop's biggest active reward (1 to 30). Adding, editing or removing a reward resizes it. A new shop with no rewards shows 8.
@@ -65,7 +65,7 @@ A full card stays full and the customer's button becomes **Redeem reward**; the 
 `shop_staff` (approve-only role) and `stamp_requests.decided_by` exist; no screens yet.
 
 ## Known limits
-- Without OTP, anyone who knows a phone number can open that customer's card.
+- Customers who joined with a phone only (before emails) still open their card with the number alone, until they add an email in Profile. Closing this needs SMS/WhatsApp codes.
 - Session revocation (log out all, suspend, block) takes up to an hour; admin changes to admin users are immediate.
 - In-memory rate limits are per serverless instance; login/signup/reset limits are shared through the database.
 - Renaming: `public/brand.js`, the `<title>` tags, `package.json`.

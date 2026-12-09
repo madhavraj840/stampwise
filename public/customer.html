@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Stampwise</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css?v=20261128"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<title>Stampwise</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css?v=20261209"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
-<script src="/brand.js"></script><script src="/icons.js?v=20261128"></script><script src="/common.js?v=20261128"></script>
+<script src="/brand.js"></script><script src="/icons.js?v=20261209"></script><script src="/countries.js?v=20261209"></script><script src="/common.js?v=20261209"></script>
 <script>
 let me,data,rw,note,draft={},rtab='claim';
 const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
@@ -15,25 +15,58 @@ const logoUrl=c=>c.logo_ver?`/api/logo/${c.shop_id||c.id}?v=${c.logo_ver}`:'';
 const mast=(t,side)=>`<header class="bar-top"><span class="word">${BRAND}</span><span class="t"></span><span class="side">${side||''}</span></header>`;
 const backBar=(label,title)=>`<header class="bar-top"><a class="back" href="#home" aria-label="Back to ${esc(label)}">${ic('arrow-left',22)}<span>${esc(label)}</span></a><span class="t" style="text-align:center">${esc(title||'')}</span><span class="side" style="min-width:90px"></span></header>`;
 
-/* ---------- login: phone + name, then confirm number (the OTP screen goes here later) ---------- */
-async function loginView(step=1){
-  $('#nav').classList.add('hide');draft.phone=draft.phone||store.get('phone')||'';
+/* ---------- join / sign in ----------
+   New customer: name + email and/or mobile (any country) + optional birthday + terms (required) + offers (optional).
+   Already a customer: the email or mobile they joined with. An email or number that already has a card is proved
+   with a 6-digit code sent to that card's email (so nobody can open someone else's card by typing their email). */
+let geo;
+const phoneRow=(v='')=>`<div style="display:flex;gap:8px"><select id="cc" aria-label="Country code" style="width:40%;flex:none">${countryOpts(draft.cc,1)}</select><input id="ph" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="Mobile number" value="${esc(v)}"></div>`;
+function keep(){for(const k of['nm','em','ph','bd','cc'])if($('#'+k))draft[k]=$('#'+k).value;for(const k of['tc','mk'])if($('#'+k))draft[k]=$('#'+k).checked}
+async function loginView(step){
+  $('#nav').classList.add('hide');
   let shop=null;if(slug)try{shop=await api('/api/shop-public/'+slug)}catch(e){return app.innerHTML=`${mast()}<div class="auth"><h1>This QR code is not valid</h1><p class="mu">${esc(e.message)}. Ask the shop for a fresh QR code.</p></div>`}
-  if(step===1){app.innerHTML=`${mast()}<main class="auth">${shop?`<div class="logohead" style="margin-bottom:8px">${shop.logo_ver?`<img class="logo" alt="" src="/api/logo/${shop.id}?v=${shop.logo_ver}">`:''}<span class="lbl">Joining ${esc(shop.name)}</span></div>`:'<span class="lbl">Welcome</span>'}<h1>Collect stamps. Win rewards.</h1>
-    ${shop?.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(shop.name)} has paused its loyalty program. You can still create your card now.</div></div>`:''}<p class="mu" style="margin:6px 0 24px">Enter your details to get your stamp card.</p>
-    <label class="lbl" for="ph">Mobile number</label><input id="ph" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="98765 43210" value="${esc(draft.phone)}">
-    <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="60" autocomplete="name" placeholder="e.g. Madhav" value="${esc(draft.name||store.get('name')||'')}" style="margin-bottom:8px"><p class="field-help" style="margin-top:0">${draft.needName?'<b style="color:var(--danger)">New number: please add your name.</b> ':''}Your mobile number is your account. You can change your name any time.</p><button class="btn big full" id="go">Continue</button>
-    <p class="sm mu" style="text-align:center;margin-top:12px">By continuing you agree to our <a href="/privacy" target="_blank" style="text-decoration:underline">Terms &amp; Privacy Policy</a>.</p><p style="text-align:center;margin-top:12px"><a href="/shop" class="sm mu" style="display:inline-block;padding:10px">Shop owner? Log in here</a></p></main>`;
-    $('#go').onclick=()=>{draft.phone=$('#ph').value.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');draft.name=$('#nm').value.trim();
-      if(!/^[6-9]\d{9}$/.test(draft.phone))return toast('Enter a valid 10-digit mobile number');if(draft.name&&draft.name.length<2)return toast('That name is too short');draft.needName=false;loginView(2)}}
-  else{app.innerHTML=`<header class="bar-top"><button class="back" id="ed" aria-label="Back to edit details">${ic('arrow-left',22)}<span>Edit</span></button><span class="t" style="text-align:center">Step 2 of 2</span><span class="side" style="min-width:90px"></span></header><main class="auth"><h1>Is this your number?</h1><p class="mu" style="margin:6px 0 20px">Your card is created with this number.</p>
-    ${draft.name?`<div class="panel" style="margin-bottom:10px"><span class="lbl">Name</span><div style="font-size:22px;font-weight:700">${esc(draft.name)}</div></div>`:''}
-    <div class="panel" style="margin-bottom:22px"><span class="lbl">Mobile</span><div class="mono" style="font-size:26px;font-weight:600">${fmtPhone(draft.phone)}</div></div>
-    <button class="btn big full" id="ok">Yes, this is correct</button><p class="sm mu" style="text-align:center;margin-top:12px">By continuing you agree to our <a href="/privacy" target="_blank" style="text-decoration:underline">Terms &amp; Privacy Policy</a>.</p></main>`;
-    $('#ed').onclick=()=>loginView(1);
-    $('#ok').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{const r=await api('/api/auth/login','POST',{phone:draft.phone,name:draft.name});store.set('phone',draft.phone);store.set('name',r.customer.name);draft={};boot()}
-      catch(x){if(x.code==='NAME_REQUIRED'){draft.needName=true;toast(x.message);loginView(1)}else{toast(x.message);b.disabled=false}}}}
+  // phone country: the shop's, else where the visitor is (Vercel tells us), else India
+  if(!draft.cc){if(!shop&&geo===undefined)geo=(await api('/api/geo').catch(()=>({}))).country;draft.cc=[shop?.country,geo,'IN'].find(c=>COUNTRIES.some(x=>x.cc===c))}
+  draft.mode=draft.mode||(store.get('known')?'back':'new');draft.how=draft.how||'email';
+  if(step==='code'){
+    app.innerHTML=`<header class="bar-top"><button class="back" id="ed" aria-label="Back">${ic('arrow-left',22)}<span>Back</span></button><span class="t"></span><span class="side" style="min-width:90px"></span></header><main class="auth">
+      <h1>Check your email</h1><p class="mu" style="margin:6px 0 20px">You already have a card with us. To open it, enter the 6-digit code we sent to <b>${esc(draft.sent_to)}</b>. It works for 15 minutes.</p>
+      <label class="lbl" for="code">Code</label>${codeBox()}<button class="btn big full" id="ok">Open my card</button>
+      <p style="text-align:center;margin-top:14px"><button class="sm" id="again" style="background:none;border:0;padding:10px;text-decoration:underline;cursor:pointer">Send a new code</button></p><p class="sm mu" style="text-align:center">No email? Check your spam folder.</p></main>`;
+    $('#ed').onclick=()=>loginView();$('#again').onclick=()=>send(true);$('#code').focus();
+    const ok=async()=>{const b=$('#ok');b.disabled=true;try{await api('/api/auth/verify','POST',{ticket:draft.ticket,code:$('#code').value});done()}catch(x){toast(x.message);b.disabled=false;if(x.code==='CODE_EXPIRED')$('#code').value=''}};
+    $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});return}
+  const nw=draft.mode==='new',today=new Date().toISOString().slice(0,10);
+  app.innerHTML=`${mast()}<main class="auth">${shop?`<div class="logohead" style="margin-bottom:8px">${shop.logo_ver?`<img class="logo" alt="" src="/api/logo/${shop.id}?v=${shop.logo_ver}">`:''}<span class="lbl">Joining ${esc(shop.name)}</span></div>`:'<span class="lbl">Welcome</span>'}<h1>Collect stamps. Win rewards.</h1>
+    ${shop?.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(shop.name)} has paused its loyalty program. You can still create your card now.</div></div>`:''}
+    <div class="seg" role="group" aria-label="New or returning" style="margin-bottom:20px"><button class="${nw?'on':''}" id="mnew" aria-pressed="${nw}">New customer</button><button class="${nw?'':'on'}" id="mback" aria-pressed="${!nw}">Already a customer?</button></div>
+    ${nw?`<label class="lbl" for="nm">Your name</label><input id="nm" maxlength="60" autocomplete="name" placeholder="e.g. Alex Morgan" value="${esc(draft.nm||'')}">
+      <label class="lbl" for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com" value="${esc(draft.em||'')}">
+      <label class="lbl" for="ph">Mobile number</label>${phoneRow(draft.ph)}<p class="field-help" style="margin-top:-8px">Give your email, your mobile number, or both. With an email you can open your card on any phone.</p>
+      <label class="lbl" for="bd">Birthday (optional)</label><input id="bd" type="date" min="1900-01-01" max="${today}" value="${esc(draft.bd||'')}">
+      <label class="chk"><input type="checkbox" id="tc" ${draft.tc?'checked':''}><span>I agree to the <a href="/privacy" target="_blank" style="text-decoration:underline">terms and privacy policy</a></span></label>
+      <label class="chk"><input type="checkbox" id="mk" ${draft.mk?'checked':''}><span>Send me offers from the shops I join (optional, you can stop any time)</span></label>
+      <button class="btn big full" id="go">Get my card</button>`
+    :`<p class="mu" style="margin:0 0 14px">Use the email or mobile number you joined with.</p><div class="chips"><button class="chip ${draft.how==='email'?'on':''}" id="hem">Email</button><button class="chip ${draft.how==='phone'?'on':''}" id="hph">Mobile number</button></div>
+      ${draft.how==='email'?`<label class="lbl" for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="200" value="${esc(draft.em||'')}">`:`<label class="lbl" for="ph">Mobile number</label>${phoneRow(draft.ph)}`}
+      <button class="btn big full" id="go">Open my card</button>`}
+    <p style="text-align:center;margin-top:16px"><a href="/shop" class="sm mu" style="display:inline-block;padding:10px">Shop owner? Log in here</a></p></main>`;
+  const sw=(k,v)=>()=>{keep();draft[k]=v;loginView()};
+  $('#mnew').onclick=sw('mode','new');$('#mback').onclick=sw('mode','back');if(!nw){$('#hem').onclick=sw('how','email');$('#hph').onclick=sw('how','phone')}
+  $('#go').onclick=()=>send();app.querySelectorAll('input:not([type=checkbox])').forEach(f=>f.addEventListener('keydown',e=>{if(e.key==='Enter')send()}));
 }
+async function send(again){
+  if(!again)keep();const nw=draft.mode==='new',useEm=nw||draft.how==='email',usePh=nw||draft.how==='phone',email=useEm?(draft.em||'').trim():'',raw=usePh?(draft.ph||'').trim():'',phone=raw?normPhone(raw,draft.cc):'';
+  if(raw&&!phone)return toast('Check your mobile number and country');
+  if(!email&&!phone)return toast(nw?'Enter your email or mobile number':draft.how==='email'?'Enter your email':'Enter your mobile number');
+  if(nw&&(draft.nm||'').trim().length<2)return toast('Add your name');
+  if(nw&&!draft.tc)return toast('Please accept the terms and privacy policy');
+  const b=$('#go')||$('#again');if(b)b.disabled=true;
+  try{const r=await api('/api/auth/login','POST',nw?{join:true,name:draft.nm,email,phone,birthday:draft.bd||null,terms:true,marketing:!!draft.mk}:{email,phone});
+    if(r.ticket){draft.ticket=r.ticket;draft.sent_to=r.sent_to;if(again)toast('New code sent');return loginView('code')}done()}
+  catch(x){toast(x.message);if(b)b.disabled=false;if(x.code==='NOT_FOUND'){draft.mode='new';loginView()}}
+}
+function done(){store.set('known',1);draft={};boot()}
 
 /* ---------- data: the last copy is kept on the phone so the app opens instantly, then refreshed ---------- */
 const load=async()=>{data=await api('/api/home');me=data.me;store.set('home',data);watchPending();levelUp()};
@@ -105,9 +138,12 @@ function rewardsView(){
     ${live?`${claimCode(r)}<p class="sm mu" style="text-align:center;margin-top:8px">Show this code to the staff.</p>`:`<div class="sm mu" style="margin-top:8px">Redeemed ${fmtDate(r.redeemed_at)}</div>`}</div>`}).join('')
   :`<div class="empty">${ic('gift',40)}<b>${rtab==='claim'?'Nothing to claim yet':'No history yet'}</b>${rtab==='claim'?'Keep collecting stamps to unlock rewards.':'Redeemed rewards appear here.'}</div>`}</main>`;
 }
-function profile(){return `${mast()}<main class="wrap"><div class="page-h"><span class="lbl">Member since ${new Date(me.since).toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</span><h1>${esc(me.name)}</h1></div>
-  <div class="sect"><span class="lbl">Mobile number</span><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px">${fmtPhone(me.phone)}</div></div>
-  <div class="sect"><label class="lbl" for="pn">Your name</label><input id="pn" maxlength="60" value="${esc(me.name)}" style="margin-bottom:6px"><p class="field-help" style="margin-top:0">Typed it wrong? Change it any time. Your mobile number is your account and stays the same.</p><button class="btn sm" onclick="saveName()">Save name</button></div>
+function profile(){return `${mast()}<main class="wrap"><div class="page-h"><span class="lbl">Member since ${new Date(me.since).toLocaleDateString(undefined,{month:'long',year:'numeric'})}</span><h1>${esc(me.name)}</h1></div>
+  <div class="sect"><span class="lbl">Email</span><div style="font-size:20px;font-weight:600;margin:4px 0 10px;word-break:break-all">${me.email?esc(me.email):'<span class="mu">Not added yet</span>'}</div>
+    ${me.email?'':'<p class="field-help" style="margin-top:0">Add your email to open your card on a new phone.</p>'}<button class="btn sm line" onclick="emailSheet()">${ic('mail',20)}${me.email?'Change email':'Add email'}</button></div>
+  ${me.phone?`<div class="sect"><span class="lbl">Mobile number</span><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px">${fmtPhone(me.phone)}</div></div>`:''}
+  <div class="sect"><label class="chk" style="margin:0"><input type="checkbox" ${me.marketing_ok?'checked':''} onchange="setOffers(this.checked)"><span>Send me offers from the shops I join</span></label></div>
+  <div class="sect"><label class="lbl" for="pn">Your name</label><input id="pn" maxlength="60" value="${esc(me.name)}" style="margin-bottom:6px"><p class="field-help" style="margin-top:0">Typed it wrong? Change it any time.</p><button class="btn sm" onclick="saveName()">Save name</button></div>
   <div class="sect plain"><button class="btn line full" onclick="signOut()">${ic('logout',20)}Sign out</button>
   <p style="text-align:center;margin-top:18px"><a href="/privacy" target="_blank" class="sm mu" style="display:inline-block;padding:10px;text-decoration:underline">Terms &amp; Privacy Policy</a> <button class="sm" style="background:none;border:0;color:var(--danger);padding:10px;text-decoration:underline;cursor:pointer" onclick="deleteMe()">Delete my account</button></p></div></main>`}
 
@@ -125,10 +161,21 @@ async function joinShop(key){key=(key||'').trim();if(!key)return toast('Enter th
   try{const r=await api('/api/scan/'+encodeURIComponent(key),'POST');closeSheet();note=r;if(r.status==='approved')afterApproved(r.shop_id);await load();location.hash='#home';route()}catch(e){toast(e.message)}}
 function scanQR(){closeSheet();scanCamera(joinShop,()=>{toast('Could not open the camera. Type the shop code instead.');addShop()})}
 async function saveName(){try{me=(await api('/api/me','PATCH',{name:$('#pn').value})).customer;data.me=me;store.set('home',data);toast('Name updated');route()}catch(e){toast(e.message)}}
+async function setOffers(v){try{me=(await api('/api/me','PATCH',{marketing:v})).customer;data.me=me;store.set('home',data);toast(v?'You will get offers':'No more offers')}catch(e){toast(e.message)}}
+/* add or change email: a code goes to the new address first */
+function emailSheet(t){
+  sheet(t?`<span class="lbl">Email</span><h2 style="margin:4px 0 8px">Enter the code</h2><p class="mu sm" style="margin-bottom:12px">We sent a 6-digit code to <b>${esc(t.sent_to)}</b>.</p>${codeBox('ecode')}<button class="btn full" id="eok">Confirm email</button>`
+    :`<span class="lbl">Email</span><h2 style="margin:4px 0 14px">${me.email?'Change':'Add'} your email</h2><input id="enew" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com"><button class="btn full" id="eok">Send code</button>`,1);
+  const f=$(t?'#ecode':'#enew');f.focus();
+  const go=async()=>{const b=$('#eok');b.disabled=true;try{
+    if(!t)return emailSheet(await api('/api/me/email','POST',{email:f.value}));
+    me=(await api('/api/me/email/verify','POST',{ticket:t.ticket,code:f.value})).customer;data.me=me;store.set('home',data);closeSheet();toast('Email saved');route()}catch(e){toast(e.message);b.disabled=false}};
+  $('#eok').onclick=go;f.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+}
 async function signOut(){await api('/api/auth/logout','POST').catch(()=>{});store.del('home');store.del('rw');rw=null;me=null;data=null;location.hash='';loginView()}
 async function deleteMe(){
-  if(!await ask('Delete your account?','Your name, number, cards and stamps are erased. Shops keep only an anonymous record of rewards they gave. This cannot be undone.','Delete my account',1))return;
-  try{await api('/api/me','DELETE');store.del('home');store.del('rw');rw=null;store.del('phone');store.del('name');me=null;data=null;location.hash='';toast('Your account was deleted');loginView()}catch(e){toast(e.message)}
+  if(!await ask('Delete your account?','Your name, email, number, cards and stamps are erased. Shops keep only an anonymous record of rewards they gave. This cannot be undone.','Delete my account',1))return;
+  try{await api('/api/me','DELETE');store.del('home');store.del('rw');rw=null;store.del('known');me=null;data=null;location.hash='';toast('Your account was deleted');loginView()}catch(e){toast(e.message)}
 }
 /* after an approved stamp: invite a Google review (shown to everyone, at most once a week per shop, never tied to stamps) */
 /* ~1 s of confetti when a stamp lands. One canvas, removed afterwards; skipped when the phone asks for less motion */

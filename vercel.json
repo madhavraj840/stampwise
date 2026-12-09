@@ -70,7 +70,7 @@
       ]
     },
     {
-      "source": "/(app.css|common.js|icons.js|brand.js)",
+      "source": "/(app.css|common.js|countries.js|icons.js|brand.js)",
       "headers": [
         {
           "key": "Cache-Control",
