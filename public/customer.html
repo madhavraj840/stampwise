@@ -1,13 +1,16 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Stampwise</title><meta name="theme-color" content="#E4E9EC"><link rel="stylesheet" href="/app.css?v=20261209"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261211c"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
-<script src="/brand.js"></script><script src="/icons.js?v=20261209"></script><script src="/countries.js?v=20261209"></script><script src="/common.js?v=20261209"></script>
+<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261211"></script><script src="/cards.js?v=20261210"></script>
 <script>
 let me,data,rw,note,draft={},rtab='claim';
 const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
+// a friend's invite link (/s/<shop>?r=<code>): kept on the phone until the scan, so it survives joining or signing in
+{const r=new URLSearchParams(location.search).get('r');if(slug&&r&&/^[0-9a-z]{1,7}-[\w-]{8}$/.test(r))store.set('ref',{slug,r})}
+const refFor=s=>{const x=store.get('ref');return x&&x.slug===s?x.r:null};
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const TABS=[['home','Home','home'],['rewards','Rewards','gift'],['profile','Profile','user']];
-const MSG={pending:'Stamp requested. Waiting for the shop to approve.',already_today:'You already collected a stamp here today. Come back tomorrow.',approved:'Stamp added.',
+const MSG={joined:'You joined the card. Show your QR at the counter when you pay.',member:'You already have this card. Show your QR at the counter when you pay.',pending:'Stamp requested. Waiting for the shop to approve.',already_today:'You already collected a stamp here today. Come back tomorrow.',approved:'Stamp added.',
   paused:'This shop has paused its loyalty program for now. Try again later.',cooldown:'The shop declined your last request. You can ask again in a few minutes.',
   full:'Your card is full. Redeem your reward to start a new card.',hour_limit:'You have already asked twice this hour. Please try again later.',day_limit:'You have reached today\'s limit of stamp requests. Try again tomorrow.'};
 const logoUrl=c=>c.logo_ver?`/api/logo/${c.shop_id||c.id}?v=${c.logo_ver}`:'';
@@ -31,13 +34,13 @@ async function loginView(step){
   if(step==='code'){
     app.innerHTML=`<header class="bar-top"><button class="back" id="ed" aria-label="Back">${ic('arrow-left',22)}<span>Back</span></button><span class="t"></span><span class="side" style="min-width:90px"></span></header><main class="auth">
       <h1>Check your email</h1><p class="mu" style="margin:6px 0 20px">You already have a card with us. To open it, enter the 6-digit code we sent to <b>${esc(draft.sent_to)}</b>. It works for 15 minutes.</p>
-      <label class="lbl" for="code">Code</label>${codeBox()}<button class="btn big full" id="ok">Open my card</button>
+      <label class="lbl" for="code">Code</label>${codeBox()}<button class="btn big full" id="ok" data-busy="Checking code…">Open my card</button>
       <p style="text-align:center;margin-top:14px"><button class="sm" id="again" style="background:none;border:0;padding:10px;text-decoration:underline;cursor:pointer">Send a new code</button></p><p class="sm mu" style="text-align:center">No email? Check your spam folder.</p></main>`;
     $('#ed').onclick=()=>loginView();$('#again').onclick=()=>send(true);$('#code').focus();
     const ok=async()=>{const b=$('#ok');b.disabled=true;try{await api('/api/auth/verify','POST',{ticket:draft.ticket,code:$('#code').value});done()}catch(x){toast(x.message);b.disabled=false;if(x.code==='CODE_EXPIRED')$('#code').value=''}};
     $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});return}
   const nw=draft.mode==='new',today=new Date().toISOString().slice(0,10);
-  app.innerHTML=`${mast()}<main class="auth">${shop?`<div class="logohead" style="margin-bottom:8px">${shop.logo_ver?`<img class="logo" alt="" src="/api/logo/${shop.id}?v=${shop.logo_ver}">`:''}<span class="lbl">Joining ${esc(shop.name)}</span></div>`:'<span class="lbl">Welcome</span>'}<h1>Collect stamps. Win rewards.</h1>
+  app.innerHTML=`${mast()}<main class="auth">${shop?`<div class="logohead" style="margin-bottom:8px">${shop.logo_ver?`<img class="logo" alt="" src="/api/logo/${shop.id}?v=${shop.logo_ver}">`:''}<span class="lbl">Joining ${esc(shop.name)}</span></div>`:'<span class="lbl">Welcome</span>'}<h1>Collect stamps. Win rewards.</h1>${shop&&refFor(slug)?`<div class="fnote">${ic('gift',22)}<span>A friend invited you to ${esc(shop.name)}. Join and get your first stamp!</span></div>`:''}
     ${shop?.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(shop.name)} has paused its loyalty program. You can still create your card now.</div></div>`:''}
     <div class="seg" role="group" aria-label="New or returning" style="margin-bottom:20px"><button class="${nw?'on':''}" id="mnew" aria-pressed="${nw}">New customer</button><button class="${nw?'':'on'}" id="mback" aria-pressed="${!nw}">Already a customer?</button></div>
     ${nw?`<label class="lbl" for="nm">Your name</label><input id="nm" maxlength="60" autocomplete="name" placeholder="e.g. Alex Morgan" value="${esc(draft.nm||'')}">
@@ -46,10 +49,10 @@ async function loginView(step){
       <label class="lbl" for="bd">Birthday (optional)</label><input id="bd" type="date" min="1900-01-01" max="${today}" value="${esc(draft.bd||'')}">
       <label class="chk"><input type="checkbox" id="tc" ${draft.tc?'checked':''}><span>I agree to the <a href="/privacy" target="_blank" style="text-decoration:underline">terms and privacy policy</a></span></label>
       <label class="chk"><input type="checkbox" id="mk" ${draft.mk?'checked':''}><span>Send me offers from the shops I join (optional, you can stop any time)</span></label>
-      <button class="btn big full" id="go">Get my card</button>`
+      <button class="btn big full" id="go" data-busy="Getting your card…">Get my card</button>`
     :`<p class="mu" style="margin:0 0 14px">Use the email or mobile number you joined with.</p><div class="chips"><button class="chip ${draft.how==='email'?'on':''}" id="hem">Email</button><button class="chip ${draft.how==='phone'?'on':''}" id="hph">Mobile number</button></div>
       ${draft.how==='email'?`<label class="lbl" for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="200" value="${esc(draft.em||'')}">`:`<label class="lbl" for="ph">Mobile number</label>${phoneRow(draft.ph)}`}
-      <button class="btn big full" id="go">Open my card</button>`}
+      <button class="btn big full" id="go" data-busy="Please wait…">Open my card</button>`}
     <p style="text-align:center;margin-top:16px"><a href="/shop" class="sm mu" style="display:inline-block;padding:10px">Shop owner? Log in here</a></p></main>`;
   const sw=(k,v)=>()=>{keep();draft[k]=v;loginView()};
   $('#mnew').onclick=sw('mode','new');$('#mback').onclick=sw('mode','back');if(!nw){$('#hem').onclick=sw('how','email');$('#hph').onclick=sw('how','phone')}
@@ -76,44 +79,91 @@ function levelUp(){for(const c of data.cards){const k='lv'+c.shop_id,o=store.get
 /* the printed card (drawn in common.js, shared with the shop's preview). Tapping a reward spot makes it glow, then opens the reward */
 const pcard=c=>stampCard(c,me.name,'tapReward');
 function tapReward(shopId,rid,b){glowSlot(b);setTimeout(()=>rewardSheet(shopId,rid),450)}
-const miniDots=c=>`<div class="dots">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,gift=c.rewards.some(r=>r.stamps_required===n);return `<i class="${on?'on':''} ${gift&&!on?'gift':''} ${wait?'wait':''}"></i>`}).join('')}</div>`;
 const nextReward=c=>c.rewards.find(r=>r.stamps_required>c.stamps)||c.rewards[0];
 const full=c=>c.stamps>=c.card_size&&c.claims.length>0;
 const stampBtn=c=>full(c)?`<button class="btn big red full" onclick="redeemSheet(${c.shop_id})">${ic('gift',22)}Redeem reward</button>`:c.paused?`<button class="btn big line full" disabled>${ic('player-pause',22)}Program paused</button>`:`<button class="btn big ${c.pending?'line':'red'} full" ${c.pending?'disabled':''} onclick="reqStamp(${c.shop_id},this)">${c.pending?ic('hourglass',22)+'Waiting for approval':ic('check',22)+'Request stamp'}</button>`;
 
+// the customer's own QR: when they can't scan (no camera, in a hurry), the staff scans this to give the stamp
+const myQrBtn=()=>me.qr?`<button class="btn line full" style="margin-top:10px" onclick="myQr()">${ic('qrcode',22)}Show my QR to the staff</button>`:'';
+async function myQr(){sheet(`<span class="lbl">My QR</span><h2 style="margin:4px 0 6px">Show this to the staff</h2><p class="mu sm" style="margin-bottom:14px">They scan it to give you a stamp. It works at every shop.</p><div id="myqr" style="display:flex;justify-content:center;padding:12px;background:#fff;border-radius:12px"><span class="spin"></span></div><p class="sm mu" style="text-align:center;margin-top:10px">${esc(me.name)}</p>`);
+  try{$('#myqr').innerHTML=await qrSvg(me.qr,260)}catch(e){$('#myqr').textContent=e.message}}
 /* ---------- screens ---------- */
+/* ---- the other 6 card types: one number (points, balance, visits…) and what it means. Staff do the rest at the counter ---- */
+const other=c=>c.card_type&&c.card_type!=='stamp';
+function typeVal(c){const b=c.balance||0,g=c.card_cfg||{},today=new Date().toISOString().slice(0,10);
+  switch(c.card_type){
+    case 'points':{const w=(g.rewards||[]).filter(x=>x.cost>b).sort((a,z)=>a.cost-z.cost)[0];return{value:b+' pts',meter:w?b/w.cost*100:100,line:w?`${w.cost-b} more points for ${w.title}`:(g.rewards||[]).length?'You can get a reward now. Ask at the counter.':'Points for every bill'}}
+    case 'prepaid':return{value:money(b,c.currency),kv:'',line:'Pay from your balance at the counter'+(g.bonus?`. Top up and get ${g.bonus}% extra.`:'.')};
+    case 'membership':{const on=c.valid_until&&c.valid_until>=today;return{value:on?'Active':c.valid_until?'Ended':'Not started',kv:'',foot:on?'until '+fmtDate(c.valid_until):'',line:g.perk||(on?'Show your QR at each visit':'Ask at the counter to start your membership')}}
+    case 'pack':return{value:b+(b===1?' visit':' visits'),meter:g.visits?Math.min(100,b/g.visits*100):null,line:b?'Staff tick one off each visit':'Buy a new pack at the counter'};
+    case 'coupon':return{value:g.offer||'Offer',k:'Status',kv:b?'Used':'Ready',line:b?'You have used this offer. Thank you!':'Show your QR at the counter to use it. Once only.'};
+    case 'levels':return{value:c.tier?c.tier.badge[0].toUpperCase()+c.tier.badge.slice(1):'Member',kv:'',line:'Your level grows with every visit. Better levels get better rewards.'};
+    default:return{value:''}}}
+const typeCard=c=>{const v=typeVal(c);return swCard({type:c.card_type,shop:c.name,color:c.card_head_color||'#122D40',name:me.name,logo:logoUrl(c),value:v.value,k:v.k,kv:v.kv,meter:v.meter,foot:v.foot})};
+function typeView(c){const v=typeVal(c);
+  return `${backBar('Cards',c.name)}<main class="wrap"><div class="split"><div class="col">${typeCard(c)}${myQrBtn()}${walletBtn(c)}</div>
+  <div class="col"><section class="sect"><div class="hd">${esc(CARD_TYPES[c.card_type]?.t||'Card')}</div><p style="font-size:17px">${esc(v.line||'')}</p>
+    ${c.card_type==='points'&&(c.card_cfg?.rewards||[]).length?`<div style="margin-top:12px">${c.card_cfg.rewards.map(w=>`<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><b>${esc(w.title)}</b><span class="tag ${c.balance>=w.cost?'red':''}">${w.cost} pts</span></div>`).join('')}</div>`:''}
+    ${c.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(c.name)} has paused its loyalty program for now.</div></div>`:''}</section>
+  <section class="sect"><div class="hd">Shop info</div>${c.lat!=null?osm(c.lat,c.lng):''}
+    ${c.address?`<div class="row" style="justify-content:flex-start;align-items:flex-start;margin-bottom:10px">${ic('map-pin',20)}<span>${esc(c.address)}</span></div>`:''}${c.hours?`<div class="row" style="justify-content:flex-start;margin-bottom:10px">${ic('clock',20)}<span>${esc(c.hours)}</span></div>`:''}${shopLinks(c)}</section></div></div></main>`}
+/* ---- notifications from the shops (offers, news). Asked on the home screen once a card exists, or in Profile ---- */
+const canPush=()=>!!(me?.vapid&&"serviceWorker" in navigator&&window.PushManager&&window.Notification);
+async function pushOff(){try{const reg=await navigator.serviceWorker.getRegistration(),sub=await reg?.pushManager.getSubscription();if(sub){await api("/api/me/push","DELETE",{endpoint:sub.endpoint});await sub.unsubscribe()}store.del("cpush");store.set("pushno",1);toast("Notifications are off");route()}catch(e){toast(e.message)}}
+const pushOn=()=>canPush()&&Notification.permission==="granted"&&!!store.get("cpush");
+async function custPush(quiet){if(!canPush())return quiet||toast("This browser cannot show notifications");
+  const p=quiet?Notification.permission:await Notification.requestPermission();if(p!=="granted"){if(!quiet){toast("Notifications are blocked in your browser settings");store.set("pushno",1);route()}return}
+  try{const reg=await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;
+    const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(me.vapid)});
+    await api("/api/me/push","POST",sub.toJSON());store.set("cpush",1);me.marketing_ok=true;if(!quiet){toast("Notifications on");route()}}catch(e){if(!quiet)toast("Could not turn on notifications")}}
+const pushAsk=()=>data.cards.length&&canPush()&&!pushOn()&&!store.get("pushno")&&Notification.permission!=="denied"?`<div class="note">${ic("bell",22)}<div style="flex:1"><b>Get offers from your shops</b><div class="sm" style="font-weight:500">A few messages a month at most. Turn off any time.</div>
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" onclick="custPush()">Turn on</button><button class="btn line sm" onclick="store.set('pushno',1);route()">Not now</button></div></div></div>`:"";
+/* Google Wallet: shown only when the server has it switched on */
+const walletBtn=c=>me.wallet?`<button class="btn line full wbtn" style="margin-top:10px" onclick="toWallet(${c.shop_id},this)">${ic('wallet',22)}Add to Google Wallet</button>`:'';
+async function toWallet(id,b){b.disabled=true;try{location.href=(await api(`/api/cards/${id}/wallet`)).url}catch(e){toast(e.message);b.disabled=false}}
 function home(){
   const n=note;note=null;
-  return `${mast()}<main class="wrap"><div class="page-h"><span class="lbl">${greet()}</span><h1>${esc(me.name.split(' ')[0])}</h1></div>
+  return `${mast()}<main class="wrap"><section class="chero"><span class="lbl">${greet()}</span><h1>${esc(me.name.split(' ')[0])}</h1>
     ${n?`<div class="note ${n.status==='approved'?'ok':''}">${ic('info-circle',22)}<div>${esc(MSG[n.status]||n.error||'')}${n.shop_id?` <a href="#card/${n.shop_id}" style="text-decoration:underline;font-weight:700">Open card</a>`:''}</div></div>`:''}
-  <div class="stats"><div><span class="num">${data.claims.length}</span><span class="lbl">Rewards ready</span></div><div><span class="num">${data.cards.length}</span><span class="lbl">Shops</span></div><div><span class="num">${data.visits}</span><span class="lbl">Visits</span></div></div>
+  <div class="stats"><div><span class="num">${data.claims.length}</span><span class="lbl">Rewards ready</span></div><div><span class="num">${data.cards.length}</span><span class="lbl">Shops</span></div><div><span class="num">${data.visits}</span><span class="lbl">Visits</span></div></div></section>
   ${data.claims.length?`<a class="note ok" href="#rewards" style="text-decoration:none;align-items:center">${ic('gift',24)}<div style="flex:1"><b>${data.claims.length} reward${data.claims.length>1?'s':''} ready to use</b><div class="sm" style="font-weight:500">Show the code to the staff</div></div>${ic('chevron-right',22)}</a>`:''}
-  <div class="row" style="margin:26px 2px 0"><h2>Your cards</h2><button class="btn sm" onclick="addShop()">${ic('plus',20)}Add shop</button></div>
-  ${data.cards.length?data.cards.map(c=>{const r=nextReward(c);return `<a class="blk" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card" style="text-decoration:none;color:inherit"><article class="pcard mini" style="border:0;box-shadow:none;border-radius:0;${ink(c)}${bodyLook(c)}"><div class="pcard-head${headLook(c).cls}" style="${headLook(c).style}"><div class="minihead"><div class="logohead">${c.logo_ver?`<img class="logo" alt="" loading="lazy" src="${logoUrl(c)}">`:''}<h2>${esc(c.name)}</h2></div><span class="n">${c.stamps}/${c.card_size}</span></div>${tierBadge(c)}</div>
-    <div class="pcard-body">${miniDots(c)}<div class="row" style="margin-top:12px"><span class="sm mu">${r?esc(r.title)+' at '+r.stamps_required+' stamps':'Collect stamps'}</span>${c.paused?'<span class="tag">Paused</span>':full(c)?'<span class="tag red">Redeem reward</span>':c.pending?'<span class="tag amb">Waiting</span>':c.claims.length?'<span class="tag red">Reward ready</span>':ic('chevron-right',20)}</div></div></article></a>`}).join(''):
+  ${pushAsk()}<div class="row" style="margin:26px 2px 0"><h2>Your cards</h2><div style="display:flex;gap:8px">${me.qr?`<button class="btn line sm" onclick="myQr()">${ic('qrcode',20)}My QR</button>`:''}<button class="btn sm" onclick="addShop()">${ic('plus',20)}Add shop</button></div></div>
+  ${data.cards.length?data.cards.map(c=>{if(other(c))return `<a class="blk tcard" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card">${typeCard(c)}<span class="sm mu">${esc(typeVal(c).line||'')}</span></a>`;const r=nextReward(c);return `<a class="blk" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card" style="text-decoration:none;color:inherit"><article class="pcard mini" style="border:0;box-shadow:none;border-radius:0;${ink(c)}${bodyLook(c)}"><div class="pcard-head${headLook(c).cls}" style="${headLook(c).style}"><div class="minihead"><div class="logohead">${c.logo_ver?`<img class="logo" alt="" loading="lazy" src="${logoUrl(c)}">`:''}<h2>${esc(c.name)}</h2></div><span class="n">${c.stamps}/${c.card_size}</span></div>${tierBadge(c)}</div>
+    <div class="pcard-body">${slots(c,null)}<div class="row" style="margin-top:12px"><span class="sm mu">${r?esc(r.title)+' at '+r.stamps_required+' stamps':'Collect stamps'}</span>${c.paused?'<span class="tag">Paused</span>':full(c)?'<span class="tag red">Redeem reward</span>':c.pending?'<span class="tag amb">Waiting</span>':c.claims.length?'<span class="tag red">Reward ready</span>':r&&r.stamps_required>c.stamps?`<span class="pill ${r.stamps_required-c.stamps<=2?'go':''}">${r.stamps_required-c.stamps} to go</span>`:ic('chevron-right',20)}</div></div></article></a>`}).join(''):
   `<div class="empty">${ic('ticket',40)}<b>No cards yet</b>Scan a shop's QR code after your purchase, or add a shop with its code.<br><br><button class="btn" onclick="addShop()">Add your first shop</button></div>`}</main>`;
 }
 function shopLinks(c){
-  const maps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.name+' '+(c.address||''));
+  const maps=mapsUrl(c.lat,c.lng,c.name+' '+(c.address||''));
   return `<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">${c.review_url?`<a class="btn sm" target="_blank" rel="noopener" href="${esc(c.review_url)}">${ic('star',20)}Review on Google</a>`:''}
     ${c.phone?`<a class="btn line sm" href="tel:${esc(c.phone)}">${ic('phone',20)}Call</a>`:''}${c.whatsapp?`<a class="btn line sm" target="_blank" rel="noopener" href="https://wa.me/${esc(c.whatsapp)}">${ic('brand-whatsapp',20)}WhatsApp</a>`:''}
     ${c.instagram?`<a class="btn line sm" target="_blank" rel="noopener" href="https://instagram.com/${esc(c.instagram)}">${ic('brand-instagram',20)}Instagram</a>`:''}<a class="btn line sm" target="_blank" rel="noopener" href="${maps}">${ic('map-pin',20)}Directions</a></div>`;
 }
 function cardView(id){
   const c=data.cards.find(x=>x.shop_id==id);if(!c)return `${backBar('Cards')}<div class="empty"><b>Card not found</b><a class="btn" href="#home">Back to cards</a></div>`;
+  if(other(c))return typeView(c);
   const r=nextReward(c),pct=r?Math.min(100,Math.round(c.stamps/r.stamps_required*100)):0;
   return `${backBar('Cards',c.name)}<main class="wrap"><div class="split">
-  <div class="col">${pcard(c)}<div style="margin-top:14px">${stampBtn(c)}</div>${full(c)?`<div class="note ok">${ic('gift',22)}<div>Your card is full. Show your reward to the staff. A new card starts once they redeem it.</div></div>`:c.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(c.name)} has paused its loyalty program. Your stamps and rewards are safe.</div></div>`:c.pending?`<div class="note">${ic('hourglass',22)}<div>Your request is with the shop. This card updates by itself once it is approved.</div></div>`:''}</div>
+  <div class="col">${pcard(c)}<div style="margin-top:14px">${stampBtn(c)}</div>${myQrBtn()}${walletBtn(c)}
+  ${c.expires?`<p class="sm mu" style="margin:10px 2px 0">${ic('clock',16)} Your stamps expire on <b>${fmtDate(c.expires)}</b> if you don't visit before then.</p>`:''}${full(c)?`<div class="note ok">${ic('gift',22)}<div>Your card is full. Show your reward to the staff. A new card starts once they redeem it.</div></div>`:c.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(c.name)} has paused its loyalty program. Your stamps and rewards are safe.</div></div>`:c.pending?`<div class="note">${ic('hourglass',22)}<div>Your request is with the shop. This card updates by itself once it is approved.</div></div>`:''}</div>
   <div class="col"><section class="sect">
     ${r?`${rewardHero(r,c.stamps>=r.stamps_required?'Unlocked':'Next reward')}
     <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${r.stamps_required}" aria-valuenow="${Math.min(c.stamps,r.stamps_required)}"><i style="width:${pct}%"></i></div>
     <div class="row sm"><span><b>${Math.min(c.stamps,r.stamps_required)}</b> of ${r.stamps_required} stamps</span><span class="mu">${c.stamps>=r.stamps_required?'Earned':(r.stamps_required-c.stamps)+' to go'}</span></div>`:'<p class="mu">This shop has not set up rewards yet.</p>'}</section>
   ${c.rewards.length?`<section class="sect"><div class="hd">All rewards</div>${c.rewards.map(r=>{const got=c.claims.filter(l=>l.reward_id===r.id);return `<button class="rwrow" onclick="rewardSheet(${c.shop_id},${r.id})"><div class="row"><b>${esc(r.title)}</b><span class="tag ${got.length?'red':''}">${got.length?'Earned':r.stamps_required+' stamps'}</span></div>
     <div class="sm mu">${c.stamps>=r.stamps_required?'Unlocked':'Collect '+(r.stamps_required-c.stamps)+' more'}</div></button>`}).join('')}</section>`:''}
-  <section class="sect"><div class="hd">Shop info</div>
+  ${inviteBox(c)}<section class="sect"><div class="hd">Shop info</div>${c.lat!=null?osm(c.lat,c.lng):''}
     ${c.address?`<div class="row" style="justify-content:flex-start;align-items:flex-start;margin-bottom:10px">${ic('map-pin',20)}<span>${esc(c.address)}</span></div>`:''}${c.hours?`<div class="row" style="justify-content:flex-start;margin-bottom:10px">${ic('clock',20)}<span>${esc(c.hours)}</span></div>`:''}
     ${!c.address&&!c.hours&&!c.phone?'<p class="mu">The shop has not added contact details yet.</p>':''}${shopLinks(c)}</section></div></div></main>`;
 }
+/* invite a friend: the customer's own link for this shop; the friend's first approved stamp gives them bonus stamps */
+const invLink=c=>`${location.origin}/s/${encodeURIComponent(c.slug)}?r=${me.ref}`,invText=c=>`Join me at ${c.name}: collect stamps and get rewards. `;
+const inviteBox=c=>!(c.referral_stamps>0&&me.ref)?'':`<section class="sect invite"><div class="hd">Invite a friend</div><p class="sm mu">When a friend joins with your link and gets their first stamp at ${esc(c.name)}, you get <b>+${c.referral_stamps} stamp${c.referral_stamps>1?'s':''}</b>.</p>
+  <div class="flow"><div class="st"><i>${ic('share',20)}</i>You send your link</div>${ic('chevron-right',16)}<div class="st"><i>${ic('building-store',20)}</i>Your friend visits</div>${ic('chevron-right',16)}<div class="st"><i>${ic('gift',20)}</i>You get +${c.referral_stamps}</div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn red sm" onclick="invite(${c.shop_id})">${ic('share',18)}Share my link</button><a class="btn line sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(invText(c)+invLink(c))}">${ic('brand-whatsapp',18)}WhatsApp</a></div>
+  ${c.friends?`<p class="sm mu" style="margin-top:10px">${c.friends} friend${c.friends>1?'s have':' has'} visited so far. Thank you!</p>`:''}</section>`;
+function invite(id){const c=data.cards.find(x=>x.shop_id==id),u=invLink(c);
+  if(navigator.share)return navigator.share({title:c.name,text:invText(c),url:u}).catch(()=>{});
+  navigator.clipboard?.writeText(u).then(()=>toast('Link copied. Send it to a friend.'),()=>toast(u))}
 /* reward code: the customer shows it, the staff mark it redeemed in their dashboard (no QR) */
 const claimCode=l=>`<div class="code">${esc(l.code)}</div>`;
 function rewardSheet(shopId,rid){
@@ -142,7 +192,7 @@ function profile(){return `${mast()}<main class="wrap"><div class="page-h"><span
   <div class="sect"><span class="lbl">Email</span><div style="font-size:20px;font-weight:600;margin:4px 0 10px;word-break:break-all">${me.email?esc(me.email):'<span class="mu">Not added yet</span>'}</div>
     ${me.email?'':'<p class="field-help" style="margin-top:0">Add your email to open your card on a new phone.</p>'}<button class="btn sm line" onclick="emailSheet()">${ic('mail',20)}${me.email?'Change email':'Add email'}</button></div>
   ${me.phone?`<div class="sect"><span class="lbl">Mobile number</span><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px">${fmtPhone(me.phone)}</div></div>`:''}
-  <div class="sect"><label class="chk" style="margin:0"><input type="checkbox" ${me.marketing_ok?'checked':''} onchange="setOffers(this.checked)"><span>Send me offers from the shops I join</span></label></div>
+  <div class="sect"><label class="chk" style="margin:0"><input type="checkbox" ${me.marketing_ok?'checked':''} onchange="setOffers(this.checked)"><span>Send me offers from the shops I join</span></label>${canPush()?(pushOn()?`<p class="sm mu" style="margin-top:8px">${ic('bell',16)} Notifications are on for this phone. <a href="#" onclick="pushOff();return false">Turn off</a></p>`:`<button class="btn line sm" style="margin-top:10px" onclick="custPush()">${ic('bell',18)}Turn on notifications</button>`):''}</div>
   <div class="sect"><label class="lbl" for="pn">Your name</label><input id="pn" maxlength="60" value="${esc(me.name)}" style="margin-bottom:6px"><p class="field-help" style="margin-top:0">Typed it wrong? Change it any time.</p><button class="btn sm" onclick="saveName()">Save name</button></div>
   <div class="sect plain"><button class="btn line full" onclick="signOut()">${ic('logout',20)}Sign out</button>
   <p style="text-align:center;margin-top:18px"><a href="/privacy" target="_blank" class="sm mu" style="display:inline-block;padding:10px;text-decoration:underline">Terms &amp; Privacy Policy</a> <button class="sm" style="background:none;border:0;color:var(--danger);padding:10px;text-decoration:underline;cursor:pointer" onclick="deleteMe()">Delete my account</button></p></div></main>`}
@@ -158,14 +208,14 @@ function addShop(){sheet(`<span class="lbl">Add a shop</span><h2 style="margin:4
 const pendingFor=key=>data?.cards.find(c=>c.pending&&(c.slug===String(key).toLowerCase()||String(key).includes('/s/'+c.slug)));
 async function joinShop(key){key=(key||'').trim();if(!key)return toast('Enter the shop code');
   const p=pendingFor(key);if(p){closeSheet();note={status:'pending',shop_id:p.shop_id};location.hash='#home';return route()}
-  try{const r=await api('/api/scan/'+encodeURIComponent(key),'POST');closeSheet();note=r;if(r.status==='approved')afterApproved(r.shop_id);await load();location.hash='#home';route()}catch(e){toast(e.message)}}
+  try{const ref=refFor(key),r=await api('/api/scan/'+encodeURIComponent(key),'POST',ref?{ref}:undefined);if(ref)store.del('ref');closeSheet();note=r;if(r.status==='approved')afterApproved(r.shop_id);await load();location.hash='#home';route()}catch(e){toast(e.message)}}
 function scanQR(){closeSheet();scanCamera(joinShop,()=>{toast('Could not open the camera. Type the shop code instead.');addShop()})}
 async function saveName(){try{me=(await api('/api/me','PATCH',{name:$('#pn').value})).customer;data.me=me;store.set('home',data);toast('Name updated');route()}catch(e){toast(e.message)}}
 async function setOffers(v){try{me=(await api('/api/me','PATCH',{marketing:v})).customer;data.me=me;store.set('home',data);toast(v?'You will get offers':'No more offers')}catch(e){toast(e.message)}}
 /* add or change email: a code goes to the new address first */
 function emailSheet(t){
-  sheet(t?`<span class="lbl">Email</span><h2 style="margin:4px 0 8px">Enter the code</h2><p class="mu sm" style="margin-bottom:12px">We sent a 6-digit code to <b>${esc(t.sent_to)}</b>.</p>${codeBox('ecode')}<button class="btn full" id="eok">Confirm email</button>`
-    :`<span class="lbl">Email</span><h2 style="margin:4px 0 14px">${me.email?'Change':'Add'} your email</h2><input id="enew" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com"><button class="btn full" id="eok">Send code</button>`,1);
+  sheet(t?`<span class="lbl">Email</span><h2 style="margin:4px 0 8px">Enter the code</h2><p class="mu sm" style="margin-bottom:12px">We sent a 6-digit code to <b>${esc(t.sent_to)}</b>.</p>${codeBox('ecode')}<button class="btn full" id="eok" data-busy="Checking code…">Confirm email</button>`
+    :`<span class="lbl">Email</span><h2 style="margin:4px 0 14px">${me.email?'Change':'Add'} your email</h2><input id="enew" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com"><button class="btn full" id="eok" data-busy="Sending code…">Send code</button>`,1);
   const f=$(t?'#ecode':'#enew');f.focus();
   const go=async()=>{const b=$('#eok');b.disabled=true;try{
     if(!t)return emailSheet(await api('/api/me/email','POST',{email:f.value}));
@@ -190,7 +240,7 @@ function confetti(){
 }
 function afterApproved(shopId){
   confetti();
-  setTimeout(()=>{const c=data?.cards.find(x=>x.shop_id==shopId),k='rv'+shopId,t=store.get(k);if(!c?.review_url||(t&&Date.now()-t<6048e5))return;store.set(k,Date.now());
+  setTimeout(()=>{const c=data?.cards.find(x=>x.shop_id==shopId),k='rv'+shopId,t=store.get(k);if(!c?.review_url||c.visits<2||(t&&Date.now()-t<6048e5))return;store.set(k,Date.now());
     sheet(`<span class="lbl">${esc(c.name)}</span><h2 style="margin:4px 0 10px">Enjoyed it? Leave a review</h2><p class="mu" style="margin-bottom:18px">A short Google review helps ${esc(c.name)} a lot. It opens their Google page.</p>
       <a class="btn red full" target="_blank" rel="noopener" href="${esc(c.review_url)}" onclick="closeSheet()">${ic('star',22)}Review on Google</a><button class="btn line full" style="margin-top:10px" onclick="closeSheet()">Not now</button>`,1)},600);
 }
@@ -211,22 +261,30 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)watchP
 async function route(){
   if(!me)return;if(!$('#sheet .code'))closeSheet();
   const[t,arg]=(location.hash.slice(1)||'home').split('/'),tab=t==='card'?'home':t;
-  const n=$('#nav');n.classList.remove('hide');n.innerHTML=TABS.map(([k,l,i])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${ic(i,24)}${l}</a>`).join('');
+  const n=$('#nav');n.classList.remove('hide');const L=TABS.map(([k,l,i])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${ic(i,24)}${l}</a>`);L.splice(2,0,...(me.qr?[`<button class="qrb" onclick="myQr()" aria-label="Show my QR to the staff">${ic('qrcode',28)}</button>`]:[]),`<a href="#" onclick="scanQR();return false">${ic('scan',24)}Scan</a>`);n.innerHTML=L.join('');
   try{
     if(t==='rewards'){rw=rw||store.get('rw');if(rw){app.innerHTML=rewardsView()}rw=await api('/api/rewards');store.set('rw',rw);if(location.hash.startsWith('#rewards')){app.innerHTML=rewardsView()}}
     else{if(!data)await load();app.innerHTML=t==='card'?cardView(arg):t==='profile'?profile():home()}
   }catch(e){if(e.status===401){me=null;return loginView()}if(t!=='rewards'||!rw)app.innerHTML=`<div class="empty">${ic('alert-circle',40)}<b>Could not load</b>${esc(e.message)}<br><br><button class="btn" onclick="route()">Try again</button></div>`}
 }
 addEventListener('hashchange',()=>{route();scrollTo(0,0);watchPending(1)});
+/* the shop's link opened without scanning the printed QR (shared link, history, bookmark): ask before sending a stamp request,
+   so opening it at home never sends one */
+const scanned=new URLSearchParams(location.search).has('scan');
+async function askScan(){history.replaceState(null,'','/card#home');let s;try{s=await api('/api/shop-public/'+encodeURIComponent(slug))}catch(e){return toast(e.message)}
+  const c=data?.cards.find(x=>x.shop_id===s.id);
+  sheet(`<span class="lbl">${esc(s.name)}</span><h2 style="margin:4px 0 8px">${c?'Get a stamp?':'Join and get your first stamp?'}</h2><p class="mu" style="margin-bottom:16px">Tap this at the counter, after you buy. The staff then approve your stamp.</p>
+    <button class="btn big full" onclick="joinShop(slug)">${ic('check',22)}Request stamp</button>${c?`<a class="btn line full" style="margin-top:10px" href="#card/${c.shop_id}" onclick="closeSheet()">Just view my card</a>`:''}`,1)}
 async function boot(){
   const cached=store.get('home');
   if(cached){data=cached;me=data.me;route()} // instant first paint from the phone's copy
-  if(slug){ // the server knows if a request is already waiting, so scan straight away
-    const r=await api('/api/scan/'+encodeURIComponent(slug),'POST').catch(e=>e.status===401?null:{error:e.message});
+  else app.innerHTML=loadingView(slug?'Opening the shop…':'Loading…');
+  if(slug&&scanned){ // the printed QR (?scan): the server knows if a request is already waiting, so scan straight away
+    const ref=refFor(slug),r=await api('/api/scan/'+encodeURIComponent(slug),'POST',ref?{ref}:undefined).catch(e=>e.status===401?null:{error:e.message});if(r&&!r.error)store.del('ref');
     if(!r){store.del('home');me=null;return loginView()}
-    note=r;history.replaceState(null,'','/#home');if(r.status==='approved')afterApproved(r.shop_id)}
+    note=r;history.replaceState(null,'','/card#home');if(r.status==='approved')afterApproved(r.shop_id)}
   try{await load()}catch(e){if(e.status===401||!cached){store.del('home');me=null;return loginView()}return}
-  route();watchPending(1);
+  route();watchPending(1);if(slug&&!scanned)askScan();if(pushOn())custPush(true); // the server may have dropped this phone (expired): send it again quietly
 }
 boot();
-</script></body></html>
+</script><!-- TEMP palette --><script src="/palette-dev.js" defer></script></body></html>

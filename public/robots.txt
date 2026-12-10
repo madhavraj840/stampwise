@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /api/
+Disallow: /shop
+Disallow: /counter
+Disallow: /card
+Disallow: /s/
+Sitemap: https://loyalty.bunkwise.in/sitemap.xml

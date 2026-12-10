@@ -1,0 +1,45 @@
+/* =====================================================================
+   PALETTE: the whole look comes from these colours (+ 2 fonts).
+   To re-theme Stampwise, change only this block. Everything below is derived.
+   Rule (11 Dec 2026): pick a MAIN colour, then run  node scripts/palette.js "#122D40"  for the other three:
+     accent = hue - 137.5, brightness 95% · light = saturation x 0.382, brightness 81% · dark = brightness x 0.382
+   Paper (page background) is a near-white tint of the light shade.
+   ===================================================================== */
+:root{
+  --p-brand:#122D40;   /* main: buttons, active states, links */
+  --p-pop:#DDF244;     /* accent: highlights on dark (counter button, badges, the active tab mark) */
+  --p-sand:#96B7CF;    /* light shade: lines, soft fills */
+  --p-deep:#071118;    /* dark: text, sidebar, dark panels */
+  --p-paper:#F5F8FA;   /* page background */
+  --font:Figtree,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --font-d:Outfit,Figtree,system-ui,sans-serif; /* headings */
+
+  /* ---- derived (normally leave alone) ---- */
+  --bg:var(--p-paper);
+  --surface:color-mix(in srgb,var(--p-paper) 14%,#fff);
+  --cream:color-mix(in srgb,var(--p-paper) 55%,#fff);
+  --sunk:color-mix(in srgb,var(--p-sand) 16%,var(--p-paper));
+  --ink:var(--p-deep);
+  --mu:color-mix(in srgb,var(--p-deep) 66%,var(--p-paper));      /* secondary text */
+  --line:color-mix(in srgb,var(--p-sand) 34%,var(--p-paper));
+  --line-d:color-mix(in srgb,var(--p-sand) 60%,var(--p-deep));
+  --acc:var(--p-brand);                                          /* primary action */
+  --acc-d:color-mix(in srgb,var(--p-brand) 72%,var(--p-deep));   /* hover / pressed / shadow */
+  --acc-s:color-mix(in srgb,var(--p-brand) 13%,#fff);            /* soft tint */
+  --acc-ink:color-mix(in srgb,var(--p-brand) 70%,var(--p-deep)); /* text on soft tint */
+  --on-acc:#fff;           /* text on a primary button */
+  --side:var(--p-deep);                                          /* shop sidebar, dark heroes */
+  --side-2:color-mix(in srgb,var(--p-deep) 90%,var(--p-paper));
+  --side-3:color-mix(in srgb,var(--p-deep) 82%,var(--p-paper));
+  --side-line:color-mix(in srgb,var(--p-deep) 78%,var(--p-paper));
+  --side-tx:var(--p-paper);
+  --side-mu:color-mix(in srgb,var(--p-paper) 62%,var(--p-deep));
+  --pop:var(--p-pop);--on-pop:var(--p-deep);--pop-d:color-mix(in srgb,var(--p-pop) 70%,var(--p-deep));
+  --hi:var(--p-pop);                                             /* highlight on dark (logo word, active icon) */
+  --brand:var(--acc);--brand-d:var(--acc-d);--brand-s:var(--acc-s);
+  --stamp:var(--p-brand);                                        /* default stamp ink + focus ring */
+  --amber:#8A5300;--amber-s:#FBEBC6;--amber-ink:#4D2F00;
+  --danger:#A8231B;--danger-s:#F8DEDB;
+  --r:12px;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}

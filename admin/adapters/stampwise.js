@@ -9,19 +9,21 @@ const like=s=>'%'+s.replace(/[\\%_]/g,'\\$&')+'%';
 const page=async(q,sql,params,offset)=>{const rows=await q(sql+` limit ${LIMIT+1} offset ${+offset||0}`,params);return{rows:rows.slice(0,LIMIT),more:rows.length>LIMIT}};
 const need=(rows,msg='Nothing changed: it was already handled or no longer exists')=>{if(!rows.length)throw Object.assign(new Error(msg),{status:409});return rows[0]};
 
+// the plan a shop has right now (same rule as the app: paid plan while paid, Growth in the trial, else Starter)
+const PLAN_NOW=`case when s.paid_until>now() and s.plan<>'starter' then s.plan when s.trial_ends>now() then 'growth (trial)' else 'starter' end plan_now`;
 const shops={
   label:'Shops',
-  cols:[['id','ID','num'],['name','Shop'],['email','Email'],['phone','Phone'],['code','Code','mono'],['status','Status','tag'],['customers','Customers','num'],['last_active','Last stamp','date'],['created_at','Joined','date']],
+  cols:[['id','ID','num'],['name','Shop'],['email','Email'],['phone','Phone'],['code','Code','mono'],['status','Status','tag'],['plan_now','Plan','tag'],['customers','Customers','num'],['last_active','Last stamp','date'],['created_at','Joined','date']],
   filters:[['','All'],['active','Active'],['suspended','Suspended'],['paused','Paused'],['auto','Auto-approve on']],
   list:(q,{search,filter,offset})=>page(q,`select s.id,s.name,s.email,s.phone,s.code,
-      case when s.status<>'active' then s.status when s.paused then 'paused' else 'active' end status,
+      case when s.status<>'active' then s.status when s.paused then 'paused' else 'active' end status,${PLAN_NOW},
       (select count(*) from cards k where k.shop_id=s.id and k.removed_at is null)::int customers,
       (select max(day) from shop_days d where d.shop_id=s.id and d.stamps>0) last_active,s.created_at
     from shops s where ($1='' or s.name ilike $2 or s.email ilike $2 or s.phone like $2 or s.code=upper($1) or s.id::text=$1)
       and ($3='' or s.status=$3 or ($3='paused' and s.paused) or ($3='auto' and s.auto_approve)) order by s.id desc`,[search,like(search),filter],offset),
   // read-only "view as shop": everything the shop sees, without creating a shop session
   async get(q,id){
-    const[s]=await q(`select id,name,slug,code,email,phone,address,hours,plan,status,status_reason,paused,auto_approve,multi_per_day,card_size,stamp_icon,stamp_color,card_head_color,review_url,instagram,whatsapp,created_at,
+    const[s]=await q(`select id,name,slug,code,email,phone,address,hours,plan,trial_ends,paid_until,${PLAN_NOW.replace(/s\./g,'')},country,status,status_reason,paused,auto_approve,multi_per_day,card_size,stamp_icon,stamp_color,card_head_color,review_url,instagram,whatsapp,created_at,
       (select coalesce(sum(spend),0) from cards k where k.shop_id=$1 and k.removed_at is null)::bigint total_spend_logged,
       (select count(*) from reward_tiers t where t.shop_id=$1)::int levels,wa_templates is not null custom_whatsapp_templates,
       (select count(*) from cards k where k.shop_id=$1 and k.removed_at is null)::int customers,
@@ -64,8 +66,12 @@ const shops={
       run:async(q,id)=>need(await q(`with a as(delete from shop_logos where shop_id=$1),b as(delete from shop_card_images where shop_id=$1),
         c as(delete from reward_images i using rewards w where w.id=i.reward_id and w.shop_id=$1),d as(update rewards set img_ver=0 where shop_id=$1 and img_ver>0)
         update shops set logo_ver=0,card_head_ver=0,card_body_ver=0 where id=$1 returning id`,[id]))},
-    set_plan:{label:'Change plan',role:'owner',reason:1,input:{label:'New plan (e.g. free, pro)',pattern:'^[a-z0-9_-]{1,20}$'},
-      run:async(q,id,{value})=>need(await q('update shops set plan=$2 where id=$1 returning id,plan',[id,value]))},
+    // a manual payment (or a free plan): plan + months, added after any time already paid. "growth 12" = a year of Growth
+    set_plan:{label:'Set plan (manual payment)',role:'owner',reason:1,input:{label:'Plan and months, e.g. growth 12 (starter 0 = end the paid plan now)',pattern:'^(starter|growth|premium) (0|[1-9][0-9]?|1[0-9]{2})$'},
+      run:async(q,id,{value})=>{const[p,n]=value.split(' ');return need(await q(`update shops set plan=$2,paid_until=case when $3::int=0 then null
+        else greatest(coalesce(paid_until,now()),now())+make_interval(months=>$3::int) end where id=$1 returning id,plan,paid_until`,[id,p,+n]))}},
+    extend_trial:{label:'Extend Growth trial',role:'support',reason:1,input:{label:'Days to add (1 to 60)',pattern:'^([1-9]|[1-5][0-9]|60)$'},
+      run:async(q,id,{value})=>need(await q('update shops set trial_ends=greatest(trial_ends,now())+make_interval(days=>$2::int) where id=$1 returning id,trial_ends',[id,+value]))},
   }};
 
 const customers={
@@ -106,6 +112,16 @@ const customers={
         update customers set status='deleted',phone=null,name='Deleted customer',token_ver=token_ver+1 where id=$1 and status<>'deleted' returning id`,[id]))},
   }};
 
+// plan prices per country group (IN = India, INTL = everyone else). A change shows on the pricing page and in every shop within 5 minutes
+const prices={
+  label:'Plan prices',
+  cols:[['id','ID','num'],['grp','Group','tag'],['plan','Plan','tag'],['currency','Currency','mono'],['monthly','Per month','num']],
+  filters:[['','All']],
+  list:(q,{offset})=>page(q,'select id,grp,plan,currency,monthly from plan_prices order by grp,monthly',[],offset),
+  async get(q,id){const[r]=await q('select id,grp,plan,currency,monthly from plan_prices where id=$1',[id]);return r&&{title:r.grp+' · '+r.plan,row:r,fields:r,sections:[]}},
+  actions:{set_price:{label:'Change monthly price',role:'owner',reason:1,input:{label:'New monthly price (whole number)',pattern:'^[0-9]{1,7}$'},
+    run:async(q,id,{value})=>need(await q('update plan_prices set monthly=$2 where id=$1 returning id,monthly',[id,+value]))}}};
+
 const resets={
   label:'Password resets',
   cols:[['id','ID','num'],['ref','Ref','mono'],['shop_name','Shop','link:shops:shop_id'],['email','Email'],['shop_phone','Registered phone'],['recent','Requests (30 days)','num'],['status','Status','tag'],['requested_at','Requested','time']],
@@ -126,7 +142,7 @@ const resets={
   }};
 
 module.exports={
-  entities:{shops,customers,resets},
+  entities:{shops,customers,resets,prices},
   async stats(q){
     const[[t],days,top,flags]=await Promise.all([
       q(`select (select count(*) from shops)::int shops,(select count(*) from shops where status='suspended')::int suspended,(select count(*) from shops where paused)::int paused,

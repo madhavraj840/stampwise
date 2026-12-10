@@ -1,11 +1,28 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* waiting states, for every save without extra code: the button that was just pressed shows a spinner (and its data-busy text,
+   e.g. "Sending code…") and cannot be pressed twice; a thin bar runs at the top while any save takes longer than 0.3 s.
+   Background syncs (GET) stay silent */
+let lastBtn=null,lastAt=0,saving=0;
+addEventListener('click',e=>{const b=e.target.closest?.('button');if(b){lastBtn=b;lastAt=Date.now()}},true);
 async function api(url,method='GET',body){
-  const r=await fetch(url,{method,headers:body?{'Content-Type':'application/json'}:{},body:body&&JSON.stringify(body)});
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok){const e=new Error(d.error||'Something went wrong');e.status=r.status;e.code=d.code;throw e}
-  return d;
+  let b=null,bar,was;
+  if(method!=='GET'){
+    if(Date.now()-lastAt<1500&&lastBtn?.isConnected&&!lastBtn.classList.contains('busy')){b=lastBtn;was=b.disabled;b.disabled=true;b.classList.add('busy');b.setAttribute('aria-busy','true');if(b.dataset.busy){b.dataset.was=b.innerHTML;b.textContent=b.dataset.busy}}
+    saving++;bar=setTimeout(()=>document.documentElement.classList.add('saving'),300);
+  }
+  try{
+    const r=await fetch(url,{method,headers:body?{'Content-Type':'application/json'}:{},body:body&&JSON.stringify(body)}).catch(()=>{throw Object.assign(new Error('No connection. Check your internet and try again.'),{status:0})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){const e=new Error(d.error||'Something went wrong');e.status=r.status;e.code=d.code;throw e}
+    return d;
+  }finally{
+    if(bar){clearTimeout(bar);if(!--saving)document.documentElement.classList.remove('saving')}
+    if(b){b.disabled=was;b.classList.remove('busy');b.removeAttribute('aria-busy');if(b.dataset.was!=null){b.innerHTML=b.dataset.was;delete b.dataset.was}}
+  }
 }
+// a full-screen "Loading…" for the first load, so a slow network never shows a blank page
+const loadingView=(t='Loading…')=>`<div class="loadview" role="status"><span class="spin"></span>${esc(t)}</div>`;
 function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(t.t);t.t=setTimeout(()=>t.hidden=true,3200)}
 function sheet(html,mid){closeSheet();const b=document.createElement('div');b.className='bg'+(mid?' mid':'');b.id='sheet';b.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><button class="back x" aria-label="Close" onclick="closeSheet()" style="padding:0 10px">${ic('x',22)}</button>${html}</div>`;b.onclick=e=>{if(e.target===b)closeSheet()};document.body.append(b)}
 const closeSheet=()=>$('#sheet')?.remove();
@@ -19,6 +36,11 @@ const fmtPhone=p=>{if(!p)return '';if(p[0]!=='+')p='+91'+p;const k=COUNTRIES.map
 const money=(n,cur)=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur||'INR',maximumFractionDigits:0,minimumFractionDigits:0}).format(+n||0)}catch{return (cur||'')+' '+(+n||0)}};
 const curSym=cur=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur||'INR'}).formatToParts(0).find(p=>p.type==='currency').value}catch{return cur||''}};
 // the 6-digit code box used after an email code is sent
+// web push: the server key as bytes
+const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+// a small OpenStreetMap with a pin (no key, no tracking script). lat/lng from the shop setting
+const osm=(lat,lng,h=200)=>`<iframe class="osm" title="Map" loading="lazy" style="height:${h}px" src="https://www.openstreetmap.org/export/embed.html?bbox=${lng-.004},${lat-.0025},${lng+.004},${lat+.0025}&layer=mapnik&marker=${lat},${lng}"></iframe>`;
+const mapsUrl=(lat,lng,q)=>'https://www.google.com/maps/'+(lat!=null?`dir/?api=1&destination=${lat},${lng}`:'search/?api=1&query='+encodeURIComponent(q));
 const codeBox=(id='code')=>`<input id="${id}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="font:600 28px var(--mono);letter-spacing:.3em;text-align:center">`;
 const fmtDate=d=>d?new Date(d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'-';
 const fmtTime=d=>d?new Date(d).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'-';
@@ -35,8 +57,8 @@ const ink=c=>/^#[0-9a-f]{6}$/i.test(c.stamp_color||'')?`--stamp:${c.stamp_color}
 const rewardImg=r=>r.img_ver?`/api/reward-img/${r.id}?v=${r.img_ver}`:'';
 const slots=(c,tap)=>`<div class="slots" style="grid-template-columns:repeat(${cols(c.card_size)},1fr)">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
   if(rws.length&&!wait){const live=on&&rws.find(r=>c.claims.some(l=>l.reward_id===r.id)),done=on&&!live&&rws.find(r=>(c.redeemed||[]).includes(r.id)),r=live||done||rws[0];
-    return `<button class="slot ${on?(live?'gold':done?'done':''):'gift'}" data-r="${r.id}" onclick="${tap}(${c.shop_id},${r.id},this)" aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${on?stampImg(c.stamp_icon,i):ic('gift',22)+`<small>${n}</small>`}</button>`}
-  return `<div class="slot ${rws.length?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${wait?', waiting for approval':''}"`}>${on?stampImg(c.stamp_icon,i):wait?ic('hourglass',22):n}</div>`}).join('')}</div>`;
+    const T=tap?'button':'div';return `<${T} class="slot ${on?(live?'gold':done?'done':''):'gift'}" data-r="${r.id}" ${tap?`onclick="${tap}(${c.shop_id},${r.id},this)"`:''} aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${on?stampImg('gift',i):ic('gift',22)}</${T}>`}
+  return `<div class="slot ${rws.length?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${wait?', waiting for approval':''}"`}>${on?stampImg(c.stamp_icon,i):wait?ic('hourglass',22):`<span class="ghost">${glyph(c.stamp_icon,24)}</span>`}</div>`}).join('')}</div>`;
 /* ---- the shop's card look: header colour with the triangle pattern (CSS), background picture (veiled so stamps read).
    Customers above Regular get lv1..lv4 (their level's rank): the triangles move, glow and shine more at each level.
    Colours and badges are checked again here because they go into style and class attributes. ---- */

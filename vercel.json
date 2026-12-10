@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sin1"],
+  "regions": [
+    "sin1"
+  ],
   "buildCommand": "node migrate.js",
   "outputDirectory": "public",
   "installCommand": "npm ci --omit=dev",
@@ -18,16 +20,32 @@
       "destination": "/customer.html"
     },
     {
+      "source": "/card",
+      "destination": "/customer.html"
+    },
+    {
       "source": "/shop",
       "destination": "/shop.html"
     },
     {
-      "source": "/privacy",
-      "destination": "/privacy.html"
+      "source": "/login",
+      "destination": "/shop.html"
     },
     {
-      "source": "/",
-      "destination": "/customer.html"
+      "source": "/staff",
+      "destination": "/shop.html"
+    },
+    {
+      "source": "/counter",
+      "destination": "/shop.html"
+    },
+    {
+      "source": "/start",
+      "destination": "/start.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
     }
   ],
   "headers": [
@@ -48,11 +66,11 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://*.tile.openstreetmap.org; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.openstreetmap.org; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(self), microphone=(), geolocation=()"
+          "value": "camera=(self), microphone=(), geolocation=(self)"
         },
         {
           "key": "Strict-Transport-Security",
@@ -70,7 +88,7 @@
       ]
     },
     {
-      "source": "/(app.css|common.js|countries.js|icons.js|brand.js)",
+      "source": "/(app.css|theme.css|site.css|site.js|cards.js|common.js|countries.js|icons.js|brand.js)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -98,5 +116,6 @@
       "path": "/api/cron/daily",
       "schedule": "30 21 * * *"
     }
-  ]
+  ],
+  "cleanUrls": true
 }
