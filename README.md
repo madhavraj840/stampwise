@@ -33,7 +33,7 @@ Vercel Hobby is for non-commercial use. Move to Pro (or any Node host) before ch
 
 ## Anti-fraud (cheap, built in)
 **Currently OFF for testing.** Set `STAMP_LIMITS=on` in the Vercel env vars and redeploy to turn the limits below back on.
-One waiting request per customer per shop · one stamp per day (unless the shop allows more) · max 2 requests per hour per shop and 20 per day overall · 10-minute cooldown after a decline · blocked customers and suspended shops refused · auto-approve needs a confirmation, and the admin dashboard flags auto-approve shops with very busy days and customers joining 5+ shops in a day. Rewards are redeemed with a 4-digit code or by scanning the customer's reward QR.
+One waiting request per customer per shop · one stamp per day (unless the shop allows more) · max 2 requests per hour per shop and 20 per day overall · 10-minute cooldown after a decline · blocked customers and suspended shops refused · every customer scan waits for the shop to approve it (no auto-approve), and the admin dashboard flags auto-approve shops with very busy days and customers joining 5+ shops in a day. Rewards are redeemed with a 4-digit code or by scanning the customer's reward QR.
 
 ## Admin panel (`admin/`)
 - Roles: **viewer** (read only), **support** (suspend/reactivate shops, block customers, approve resets), **owner** (also plan changes, erasing customers, admin users). An admin can be limited to some projects.

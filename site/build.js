@@ -36,7 +36,7 @@ const foot=()=>`</main><footer class="ftr"><div class="w"><div class="cols">
 <div><a class="logo" href="/?home"><i>${ic('loyalty',18)}</i>Stampwise</a><p class="mu" style="margin-top:14px;max-width:30ch;color:var(--side-mu)">Loyalty cards for small shops. Your regulars carry them on their phone.</p></div>
 <div><b>Product</b><a href="/card-types">Card types</a><a href="/features/counter">The counter</a><a href="/features/notifications">Notifications</a><a href="/features/referrals">Invite a friend</a><a href="/pricing">Pricing</a></div>
 <div><b>For</b>${FOR.slice(0,5).map(f=>`<a href="/for/${f.slug}">${f.name}</a>`).join('')}</div>
-<div><b>Learn</b><a href="/blog">Blog</a><a href="/help">Help centre</a><a href="https://wa.me/${process.env.SUPPORT_WHATSAPP||''}" rel="noopener">WhatsApp us</a></div>
+<div><b>Learn</b><a href="/blog">Blog</a><a href="/help">Help centre</a><a href="mailto:support@bunkwise.in">Email us</a></div>
 <div><b>Sign in</b><a href="/login">Shop log in</a><a href="/staff">Staff log in</a><a href="/card">Find my card</a></div></div>
 <div class="base"><span>© ${new Date().getFullYear()} Stampwise</span><a href="/privacy">Privacy</a></div></div></footer>
 <script src="/site.js?v=${V}" defer></script><!-- TEMP palette --><script src="/palette-dev.js" defer></script></body></html>`;
@@ -193,7 +193,7 @@ const HELP=[['Get started','rocket',[['How do I create my card?','Open the studi
 page('/help',{title:'Help centre | Stampwise',desc:'Answers for shop owners and staff: creating your card, the counter, notifications and your account.'},`
 <section class="hero"><div class="w"><h1>How can we help?</h1><label class="search">${ic('search',22)}<input id="hq" type="search" placeholder="Search, for example: undo a stamp" aria-label="Search help"></label>
 <div class="grid g2" style="margin-top:40px;gap:36px 48px">${HELP.map(([h,i,qs])=>`<section class="hgroup"><h3>${ic(i,24)}${h}</h3><div style="margin-top:8px;border-top:1px solid var(--line)">${qs.map(([q,a])=>`<details><summary>${q}${ic('chevron-down',20)}</summary><p>${a}</p></details>`).join('')}</div></section>`).join('')}</div>
-<div class="box" style="margin-top:44px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><div><h3>Still stuck?</h3><p class="mu">Message us on WhatsApp. A real person answers.</p></div><a class="btn" href="https://wa.me/${process.env.SUPPORT_WHATSAPP||''}" rel="noopener">${ic('brand-whatsapp',20)}WhatsApp us</a></div></div></section>`);
+<div class="box" style="margin-top:44px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><div><h3>Still stuck?</h3><p class="mu">Email us at support@bunkwise.in. A real person answers.</p></div><a class="btn" href="mailto:support@bunkwise.in">${ic('mail',20)}Email us</a></div></div></section>`);
 
 /* ---------- write ---------- */
 let n=0;for(const p of pages){const f=p.url==='/'?'index.html':p.url.slice(1)+'.html',full=path.join(OUT,f);fs.mkdirSync(path.dirname(full),{recursive:true});fs.writeFileSync(full,p.html);n++}

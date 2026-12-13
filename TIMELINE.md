@@ -46,14 +46,14 @@ Open right now:
 - [ ] (me) Turn it into a step-by-step build plan.
 
 ### 2b. Waiting for your decision (from the night build)
-- [ ] (you) **Going live changes behaviour for existing shops:** one stamp a day and the scan-abuse limits become ON for every shop (today they are off in production). Shops can switch them off in Settings. OK?
+- [x] (you, 13 Dec) Auto-approve removed: every scan waits for the shop. **Going live changes behaviour for existing shops:** one stamp a day and the scan-abuse limits become ON for every shop (today they are off in production). Shops can switch them off in Settings. OK?
 - [ ] (you) **"₹X more to Gold" for customers:** the shop screen already says "Customers never see amounts". Show customers the amount, show only "2 more visits"-style progress, or nothing?
 - [ ] (you) Birthday stamps arrive at the start of the birthday week (up to 6 days early) so the customer has a week to come in. OK?
-- [ ] (you) Stamp expiry counts from the last visit (no visit for N months wipes the stamps), not per stamp. OK?
+- [x] (you, 13 Dec: yes, shop sets the months) Stamp expiry counts from the last visit (no visit for N months wipes the stamps), not per stamp. OK?
 - [ ] (you) Test it locally, then say "deploy" when happy. Going live = back up the database, push to GitHub, and migrations 011 + 012 + 013 run on deploy.
-- [ ] (you) Referrals: a friend's undone stamp does NOT take back the referrer's bonus (the shop can undo the bonus stamp from that customer's history). OK?
-- [ ] (you) Google review prompt now shows from the customer's 2nd visit (was: every approved stamp, once a week). OK?
-- [ ] (you) Delete the Wallet key file from Downloads (stampwise-wallet-56cfa2c2d674.json): it is already copied into `.env`.
+- [x] (you, 13 Dec: changed) Undoing a friend's only visit now also takes back the inviter's bonus (unless it already paid for a reward). Was: a friend's undone stamp does NOT take back the referrer's bonus (the shop can undo the bonus stamp from that customer's history). OK?
+- [x] (you, 13 Dec: yes) Google review prompt now shows from the customer's 2nd visit (was: every approved stamp, once a week). OK?
+- [x] (you) Delete the Wallet key file from Downloads (stampwise-wallet-56cfa2c2d674.json): it is already copied into `.env`.
 
 ---
 
@@ -81,7 +81,7 @@ Each part is built, run locally for you to test, and only pushed live when you s
   - [x] Staff can undo only their own stamps. Owner sees "by Name" in history and stamps per staff (30 days).
   - [x] Turning access off or changing the password signs them out at once.
   - [ ] Alert on odd volumes: not built yet.
-  - [ ] Staff limit per plan (Starter 1, Growth 5): today a flat 10, until plans are built.
+  - [x] Staff limit per plan (Starter 1, Growth 5, Premium 15): built with plans.
 - [x] Part 4. Growth tools (built and tested locally)
   - [x] Starter cards: 12 kinds of shop (Café, Salon, Bakery…), each with a stamp, colours and rewards, shown live on the card before using it.
   - [x] Posters tab: Collect stamps (yellow), Members club (dark gold), How to join (white, 3 steps), Table tent (fold), Instagram story picture.
@@ -91,7 +91,7 @@ Each part is built, run locally for you to test, and only pushed live when you s
 - [~] Part 5. Plans, trial, billing switch, admin panel (built locally 10 Dec 2026, NOT live; migration 016)
   - [x] Starter / Growth / Premium with locks: notifications (Starter 0, Growth 2, Premium 4 a week), staff logins (1 / 5 / 15).
   - [x] 7-day Growth trial for every shop (existing shops: from the day 016 runs), then free Starter. Never cut off.
-  - [x] Trial pill on Overview, Plan & billing page (upgrade = WhatsApp message to SUPPORT_WHATSAPP), one-time "your trial ended, you lose X" sheet.
+  - [x] Trial pill on Overview, Plan & billing page (upgrade = email to support@bunkwise.in), one-time "your trial ended, you lose X" sheet.
   - [x] Pricing page reads prices from the database, India ₹ / other countries $. Prices are PLACEHOLDERS (₹499/999/1,999, $19/35/59): change them in admin → Plan prices.
   - [x] Admin: plan column, "Set plan (manual payment)" (e.g. growth 12), "Extend Growth trial", Plan prices.
   - [ ] (you) Decide the real prices.
@@ -139,11 +139,11 @@ Setup before marketing:
 
 - [ ] Automatic nightly database backup to separate storage (today backups are taken by hand before risky changes).
 - [ ] Error tracking (e.g. Sentry).
-- [ ] Phone-only customers (joined before emails) still open their card with the number alone until they add an email. Closing this needs SMS or WhatsApp codes.
-- [ ] Bills are whole amounts (12.50 is rounded to 13; European "12,50" is read as 1250).
-- [ ] Customer CSV import: phone only (no email column yet).
+- [x] (decided 13 Dec) No SMS ever. Phone-only customers keep opening their card with the number alone until they add an email.
+- [x] "12,50" is now read as 12.50 (then rounded to 13). Bills stay whole amounts: paise/cents need a migration of the money columns (later, if shops ask).
+- [x] Customer import takes Name, Phone, Email, Stamps (phone or email per row).
 - [ ] Translations (English only today).
-- [ ] Retry-safe stamping on bad Wi-Fi.
+- [x] Retry-safe stamping at the counter: a dropped tap is resent with the same key, never stamped twice.
 - [ ] Branches (multiple locations, Premium).
 - [ ] Own servers: only when the hosting bills justify it.
 - [ ] Price by shop size (decided 9 Dec 2026: not now; prices stay fixed per country and plan, changed only from admin for all shops).

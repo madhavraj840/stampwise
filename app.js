@@ -67,7 +67,7 @@ const startSession=(res,role,a)=>issue(res,role,a.id,a.token_ver);
 /* ---- email: Brevo's HTTP API (set BREVO_API_KEY and MAIL_FROM). Without a key, local runs print the email instead ---- */
 const BRAND=process.env.BRAND||'Stampwise';
 async function sendMail(to,subject,text){
-  if(!process.env.BREVO_API_KEY){if(PROD)throw err(503,'Email is not set up yet. Please contact support.');console.log(`\n[email to ${to}] ${subject}\n${text}\n`);return}
+  if(!process.env.BREVO_API_KEY){if(PROD)throw err(503,'Email is not set up yet. Please email support@bunkwise.in.');console.log(`\n[email to ${to}] ${subject}\n${text}\n`);return}
   const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',signal:AbortSignal.timeout(7000),
     headers:{'api-key':process.env.BREVO_API_KEY,'content-type':'application/json',accept:'application/json'},
     body:JSON.stringify({sender:{name:BRAND,email:process.env.MAIL_FROM},to:[{email:to}],subject,textContent:text})}).catch(e=>({ok:false,status:0,text:async()=>e.message}));
@@ -288,7 +288,6 @@ async function requestStamp(uid,s,src='scan',ref=null){
   if(r.joined){await giveBonus(s.id,uid,s.welcome_stamps,'welcome');if(ref)await recordReferral(s,uid,ref)}
   if(src!=='scan')return r; // the shop gives it: the caller decides at once
   if(!r.id)return r.full?'full':r.today?'already_today':['cooldown','hour_limit','day_limit'].find(k=>r[k])||'pending';
-  if(s.auto_approve){await decide(r.id,s.id,true);return 'approved'}
   await notifyShop(s.id,{t:'pending'}).catch(e=>console.error('push:',e.message));return 'pending';
 }
 app.post('/api/scan/:key',C,stampLimit,h(async(req,res)=>{
@@ -395,14 +394,14 @@ app.post('/api/shop/login',dbLimit('shop-login',15,600),dbLimit('shop-login-emai
     if(st.disabled||st.status!=='active')throw err(403,'Your access is turned off. Ask the shop owner.');
     clear(res,'shop');startSession(res,'staff',st);return res.json({ok:true,staff:true})}
   if(!await checkPw(String(req.body.password||''),s.pass_hash))throw err(401,'Wrong email or password');
-  if(s.status!=='active')throw err(403,'This shop account is suspended. Contact support.');
+  if(s.status!=='active')throw err(403,'This shop account is suspended. Email support@bunkwise.in.');
   if(!s.email_verified_at)return res.json({verify:true,...await sendCode('shop_verify',s.id,s.email,{})});
   clear(res,'staff');startSession(res,'shop',s);res.json({ok:true});
 }));
 app.post('/api/shop/verify',dbLimit('verify',30,600),h(async(req,res)=>{
   const r=await useCode(req.body.ticket,req.body.code,'shop_verify');
   const s=await one("update shops set email_verified_at=coalesce(email_verified_at,now()) where id=$1 and status='active' returning id,token_ver",[r.subject_id]);
-  if(!s)throw err(403,'This shop account is suspended. Contact support.');
+  if(!s)throw err(403,'This shop account is suspended. Email support@bunkwise.in.');
   startSession(res,'shop',s);res.json({ok:true});
 }));
 app.post('/api/shop/logout',(req,res)=>{clear(res,'shop');clear(res,'staff');res.json({ok:true})});
@@ -420,7 +419,7 @@ app.post('/api/shop/reset',dbLimit('verify',30,600),h(async(req,res)=>{
   const r=await useCode(req.body.ticket,req.body.code,'shop_reset');
   // the link proves the email too. token_ver+1 signs out every other device
   const s=await one('update shops set pass_hash=$2,token_ver=token_ver+1,email_verified_at=coalesce(email_verified_at,now()) where id=$1 returning id,token_ver,status',[r.subject_id,await hashPw(pw)]);
-  if(!s||s.status!=='active')throw err(403,'This shop account is suspended. Contact support.');
+  if(!s||s.status!=='active')throw err(403,'This shop account is suspended. Email support@bunkwise.in.');
   startSession(res,'shop',s);res.json({ok:true});
 }));
 const S=auth('shop');
@@ -464,7 +463,7 @@ app.get('/api/shop/sync',SC,h(async(req,res)=>{
     !full?null:req.staff?q('select id,name from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,
       (select coalesce(sum(n),0) from stamp_requests r where r.decided_by=st.id and r.status='approved' and r.decided_at>now()-interval '30 days')::int stamps30
       from shop_staff st where st.shop_id=$1 order by st.id`,[id])]);
-  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.grp=priceGrp(me.country);me.support=process.env.SUPPORT_WHATSAPP||'';me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
+  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.grp=priceGrp(me.country);me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
   const last=(a,c)=>a.length?new Date(a[a.length-1].u).toISOString()+'|'+a[a.length-1].id:c||null;
   res.set('Cache-Control','private, no-cache').json({me,rewards,tiers,pending,cards,claims,c:last(cards,req.query.c),l:last(claims,req.query.l),more:cards.length===L||claims.length===L});
 }));
@@ -509,7 +508,7 @@ const TYPES=['stamp','points','levels','prepaid','membership','pack','coupon'];
 app.put('/api/shop/card-type',S,h(async(req,res)=>{const t=req.body?.card_type;if(!TYPES.includes(t))throw err(400,'Pick a card type');
   // balances mean different things per type (money, points, visits): never carry one over into another
   if(await one("select 1 from shops s join cards k on k.shop_id=s.id where s.id=$1 and s.card_type<>$2 and k.removed_at is null and ((k.balance>0 and s.card_type<>'coupon') or k.valid_until>=current_date) limit 1",[req.uid,t]))
-    throw err(409,"Customers still hold points, money, visits or memberships on your card. Change the type once those are used up, or contact support.");
+    throw err(409,"Customers still hold points, money, visits or memberships on your card. Change the type once those are used up, or email support@bunkwise.in.");
   // a used coupon (balance 1) must not turn into 1 point or 1 rupee on the new card
   await q(`with c as(update cards k set balance=0,updated_at=now() from shops s where s.id=$1 and k.shop_id=$1 and s.card_type='coupon' and $2<>'coupon' and k.balance>0)
     update shops set card_type=$2,card_cfg=$3 where id=$1`,[req.uid,t,cardCfg(t,req.body.card_cfg)]);res.json({ok:true})}));
@@ -581,7 +580,7 @@ app.patch('/api/shop/settings',S,h(async(req,res)=>{
     country=coalesce($15,country),currency=coalesce($16,currency),timezone=coalesce($17,timezone),fraud_limits=coalesce($18,fraud_limits),
     stamp_expiry_months=case when $19::int is null then stamp_expiry_months else nullif($19,0) end,welcome_stamps=coalesce($20,welcome_stamps),birthday_stamps=coalesce($21,birthday_stamps),
     referral_stamps=coalesce($22,referral_stamps),referral_max=coalesce($23,referral_max) where id=$1`,
-    [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,bool(b.auto_approve),bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa,col,head,g.country,g.currency,g.timezone,bool(b.fraud_limits),pick(b.stamp_expiry_months,[0,1,2,3,6],'stamp expiry'),pick(b.welcome_stamps,[0,1,2,3,4,5],'welcome stamps'),pick(b.birthday_stamps,[0,1,2,3,4,5],'birthday stamps'),pick(b.referral_stamps,[0,1,2,3,4,5],'friend bonus'),pick(b.referral_max,[5,10,20,50,100],'friends per customer')]);
+    [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,null,bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa,col,head,g.country,g.currency,g.timezone,bool(b.fraud_limits),pick(b.stamp_expiry_months,[0,1,2,3,6],'stamp expiry'),pick(b.welcome_stamps,[0,1,2,3,4,5],'welcome stamps'),pick(b.birthday_stamps,[0,1,2,3,4,5],'birthday stamps'),pick(b.referral_stamps,[0,1,2,3,4,5],'friend bonus'),pick(b.referral_max,[5,10,20,50,100],'friends per customer')]);
   res.json({ok:true});
 }));
 // pause switch: stops stamps, approvals and redemptions until the shop resumes. Waiting requests are closed
@@ -633,18 +632,24 @@ app.post('/api/shop/stamp',SC,limit('give',600,36e5,req=>req.uid),h(async(req,re
     if(!c){const name=cleanName(b.name);if(name.length<2)throw err(404,'New customer: enter their name to create the card','NEW');
       c=await one('insert into customers(phone,name) values($1,$2) on conflict(phone) do update set phone=excluded.phone returning id,name,status',[p,name])}}
   if(!c||c.status!=='active')throw err(404,c?'This customer account is blocked or deleted':'Customer not found');
+  // bad Wi-Fi: the phone resends a tap with the same key. A key already seen = answer with that tap's stamp, never stamp twice
+  const key=b.key&&'idem:'+req.uid+':'+String(b.key).slice(0,40);
+  if(key&&!await one("insert into rate_limits values($1,1,now()+interval '1 day') on conflict(k) do nothing returning 1",[key])){
+    const k=await one(`select q.id,c.stamps from stamp_requests q join cards c on c.customer_id=q.customer_id and c.shop_id=q.shop_id
+      where q.shop_id=$1 and q.customer_id=$2 and q.status='approved' and q.${NOT_BONUS} and q.decided_at>now()-interval '10 minutes' order by q.id desc limit 1`,[s.id,c.id]);
+    return res.json({status:k?'approved':'already_today',request_id:k?.id,customer:{id:c.id,name:c.name},stamps:k?.stamps??0,card_size:s.card_size,earned:[],waiting:await waitingRewards(c.id,s.id)})}
+  try{
   const r=await requestStamp(c.id,s,src),id=r.id||r.pid,who={id:c.id,name:c.name,new:!!r.joined};
   if(!stampy(s))return res.json({status:'member',customer:who,card:await one("select balance::int balance,to_char(valid_until,'YYYY-MM-DD') valid_until,visits from cards where customer_id=$1 and shop_id=$2",[c.id,s.id])});
   if(!id){const k=await one('select stamps from cards where customer_id=$1 and shop_id=$2',[c.id,s.id]);
     return res.json({status:r.full?'full':'already_today',customer:who,stamps:k?.stamps??0,card_size:s.card_size,waiting:await waitingRewards(c.id,s.id)})}
   const d=await decide(id,s.id,true,amt,req.staff);
   res.json({status:'approved',request_id:id,customer:who,stamps:d.stamps,card_size:s.card_size,earned:d.rewards,waiting:await waitingRewards(c.id,s.id)});
+  }catch(e){if(key)await q('delete from rate_limits where k=$1',[key]);throw e} // failed: the retry may try again
 }));
 // undo a stamp: the counter's Undo button, or later from the customer's history (with a reason). Not possible once its reward
 // was given, once the card was finished and a new one started, or after 7 days
-app.post('/api/shop/stamps/:id(\\d{1,9})/undo',SC,h(async(req,res)=>{
-  const reason=String(req.body?.reason||'').trim().slice(0,200)||null;
-  const r=await one(`with r as(update stamp_requests q set status='undone',undo_reason=$3 where id=$1 and shop_id=$2 and status='approved' and ($4::int is null or decided_by=$4)
+const undoStamp=(id,shopId,reason,staff)=>one(`with r as(update stamp_requests q set status='undone',undo_reason=$3 where id=$1 and shop_id=$2 and status='approved' and ($4::int is null or decided_by=$4)
       and decided_at>now()-interval '7 days' and cycle=(select cycles from cards c where c.customer_id=q.customer_id and c.shop_id=$2)
       and not exists(select 1 from claims where request_id=$1 and status='redeemed')
       returning customer_id,n,source in('scan','qr','phone') visit,decided_at),
@@ -655,7 +660,21 @@ app.post('/api/shop/stamps/:id(\\d{1,9})/undo',SC,h(async(req,res)=>{
       earned=greatest(c.earned-x.nc,0),updated_at=now() from r,x where c.customer_id=r.customer_id and c.shop_id=$2),
     d as(update shop_days set stamps=greatest(stamps-r.n,0),earned=greatest(earned-x.nc,0),sales=greatest(sales-x.amt,0)
       from r,x where shop_id=$2 and day=(r.decided_at at time zone ${TZ('$2')})::date)
-    select r.customer_id from r`,[+req.params.id,req.uid,reason,req.staff]);
+    select r.customer_id,r.visit from r`,[id,shopId,reason,staff]);
+// a friend's only visit was undone: take back the inviter's bonus (unless it already paid for a reward), so it pays again on a real visit
+async function unpayReferral(shopId,friend){
+  const f=await one(`select referrer_id,rewarded_at from referrals f where shop_id=$1 and friend_id=$2 and rewarded_at is not null
+    and not exists(select 1 from stamp_requests where customer_id=$2 and shop_id=$1 and status='approved' and ${NOT_BONUS})`,[shopId,friend]);
+  if(!f)return;
+  // ponytail: the bonus is found as the inviter's referral stamp given closest to rewarded_at (no link column); add referrals.bonus_id if two land at once
+  const b=await one(`select id from stamp_requests where shop_id=$1 and customer_id=$2 and source='referral' and status='approved'
+    order by abs(extract(epoch from decided_at-$3::timestamptz)) limit 1`,[shopId,f.referrer_id,f.rewarded_at]);
+  if(b&&await undoStamp(b.id,shopId,"The friend's stamp was undone",null))await q('update referrals set rewarded_at=null where shop_id=$1 and friend_id=$2',[shopId,friend]);
+}
+app.post('/api/shop/stamps/:id(\\d{1,9})/undo',SC,h(async(req,res)=>{
+  const reason=String(req.body?.reason||'').trim().slice(0,200)||null;
+  const r=await undoStamp(+req.params.id,req.uid,reason,req.staff);
+  if(r?.visit)await unpayReferral(req.uid,r.customer_id).catch(e=>console.error('referral undo:',e.message));
   if(!r)throw err(409,'This stamp can no longer be undone: its reward was already given, the card was finished, or it is older than 7 days');
   res.json({ok:true});
 }));
@@ -768,17 +787,20 @@ app.post('/api/shop/claims/:id(\\d{1,9})/redeem',SC,h(async(req,res)=>{
 app.post('/api/shop/customers/import',S,limit('import',30,36e5,req=>req.uid),h(async(req,res)=>{
   const rows=Array.isArray(req.body.rows)?req.body.rows:[];if(!rows.length)throw err(400,'No customers to add');if(rows.length>2000)throw err(400,'Please import 2000 customers or fewer at a time');
   const sh=await one('select card_size,country from shops where id=$1',[req.uid]),seen=new Set(),ok=[],bad=[];
-  rows.forEach((r,i)=>{const p=normPhone(r.phone,sh.country),n=cleanName(r.name)||'Customer',st=Math.min(Math.max(parseInt(r.stamps)||0,0),sh.card_size-1);
-    if(!p)bad.push({row:r.row||i+1,reason:'Invalid mobile number'});else if(seen.has(p))bad.push({row:r.row||i+1,reason:'Duplicate number in the list'});else{seen.add(p);ok.push([p,n,st])}});
+  rows.forEach((r,i)=>{const p=r.phone?normPhone(r.phone,sh.country):null,e0=cleanEmail(r.email),e=EMAIL.test(e0)?e0:null,n=cleanName(r.name)||'Customer',st=Math.min(Math.max(parseInt(r.stamps)||0,0),sh.card_size-1),row=r.row||i+1;
+    if(r.phone&&!p&&!e)bad.push({row,reason:'Invalid mobile number'});else if(!p&&!e)bad.push({row,reason:'No valid phone or email'});
+    else if(seen.has(p)||seen.has(e))bad.push({row,reason:'Duplicate in the list'});else{if(p)seen.add(p);if(e)seen.add(e);ok.push([p,e,n,st])}});
   if(!ok.length)return res.json({total:rows.length,cards_added:0,already:0,invalid:bad});
-  const r=await one(`with input as(select * from unnest($1::text[],$2::text[],$3::int[]) as t(phone,name,stamps)),
-    ins as(insert into customers(phone,name) select phone,name from input on conflict(phone) do nothing returning id,phone),
-    allc as(select id,phone from ins union select c.id,c.phone from customers c join input i on i.phone=c.phone where c.status='active'),
-    cd as(insert into cards(customer_id,shop_id,stamps,visits) select a.id,$4,i.stamps,i.stamps from allc a join input i on i.phone=a.phone
+  // a row matches an existing customer by phone OR email; one card per customer even if two rows point at them
+  const r=await one(`with input as(select * from unnest($1::text[],$5::text[],$2::text[],$3::int[]) as t(phone,email,name,stamps)),
+    ins as(insert into customers(phone,email,name) select phone,email,name from input i
+      where not exists(select 1 from customers c where c.phone=i.phone or c.email=i.email) on conflict do nothing returning id,phone,email),
+    allc as(select id,phone,email from ins union select c.id,c.phone,c.email from customers c join input i on i.phone=c.phone or i.email=c.email where c.status='active'),
+    cd as(insert into cards(customer_id,shop_id,stamps,visits) select distinct on(a.id) a.id,$4,i.stamps,i.stamps from allc a join input i on i.phone=a.phone or i.email=a.email
       on conflict(customer_id,shop_id) do update set removed_at=null,stamps=excluded.stamps,updated_at=now() where cards.removed_at is not null returning customer_id),
     nd as(insert into shop_days(shop_id,day,new_customers) select $4,${DAY("$4")},count(*) from cd having count(*)>0
       on conflict(shop_id,day) do update set new_customers=shop_days.new_customers+excluded.new_customers)
-    select (select count(*) from cd)::int cards_added`,[ok.map(x=>x[0]),ok.map(x=>x[1]),ok.map(x=>x[2]),req.uid]);
+    select (select count(*) from cd)::int cards_added`,[ok.map(x=>x[0]),ok.map(x=>x[2]),ok.map(x=>x[3]),req.uid,ok.map(x=>x[1])]);
   // whether a number already used the app is NOT returned: that would leak other shops' customers
   res.json({total:rows.length,cards_added:r.cards_added,already:ok.length-r.cards_added,invalid:bad});
 }));

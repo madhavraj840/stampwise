@@ -19,7 +19,7 @@ const tierOf=s=>D.tiers.filter(t=>t.min_spend<=s).sort((a,b)=>b.min_spend-a.min_
 const visibleFor=s=>D.rewards.filter(r=>tmin(r)<=s&&!D.rewards.some(o=>o.stamps_required===r.stamps_required&&o.tier_id&&tmin(o)<=s&&tmin(o)>tmin(r)));
 const levelTag=s=>{const t=tierOf(s);return t?tierBadge({tier:t}):''};
 // bill amount typed by staff: '' = none; otherwise a whole amount (symbols, spaces and thousands commas are ignored; decimals are rounded). null = not valid
-const billVal=v=>{v=String(v??'').replace(/[^\d.]/g,'');if(!v)return 0;const n=Math.round(+v);return n>=1&&n<=1e7?n:null};
+const billVal=v=>{v=String(v??'').trim().replace(/,(\d{1,2})$/,'.$1').replace(/[^\d.]/g,'');if(!v)return 0;const n=Math.round(+v);return n>=1&&n<=1e7?n:null};
 
 /* ---------- sign in / up ---------- */
 let geo; // the visitor's country, to pre-pick country and currency at sign-up
@@ -305,7 +305,9 @@ async function give(qr){
   const amount=billVal(K.bill);if(amount==null){toast('Enter the bill as a whole amount, or leave it empty');return $('#kbill')?.focus()}
   if(!qr&&!K.ph.trim()){toast("Type the customer's phone number");return $('#kph')?.focus()}
   const body=qr?{qr}:{phone:K.ph.trim(),...(K.newc&&K.nm.trim()?{name:K.nm.trim()}:{})};if(amount)body.amount=amount;
-  try{const r=await api('/api/shop/stamp','POST',body);K={ph:'',nm:'',bill:'',newc:false,res:null};if(r.status==='member'){K.res=r;paint(true);return refresh(true)}showRes({...r,amount});if(r.status==='approved')firstApproval()}
+  body.key=crypto.randomUUID?.()||String(Math.random()).slice(2);
+  const send=n=>api('/api/shop/stamp','POST',body).catch(e=>e.status===0&&n?new Promise(ok=>setTimeout(ok,2000)).then(()=>send(n-1)):Promise.reject(e));
+  try{const r=await send(2);K={ph:'',nm:'',bill:'',newc:false,res:null};if(r.status==='member'){K.res=r;paint(true);return refresh(true)}showRes({...r,amount});if(r.status==='approved')firstApproval()}
   catch(e){if(e.code==='NEW'&&!qr){K.newc=true;paint(true);$('#knm')?.focus()}toast(e.message);return}
   refresh(true);
 }
@@ -426,9 +428,9 @@ function parseCSV(t){const rows=[];let r=[],f='',q=false;t=t.replace(/^﻿/,'');
 const XLSX_SRC='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 const loadXLSX=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=XLSX_SRC;s.integrity='sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==';s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>no(new Error('Could not load the Excel reader. Check your internet, or save the sheet as CSV.'));document.head.append(s)});
 function toRecords(rows){
-  let m={n:0,p:1,s:2},start=0;const h=rows[0].map(x=>String(x).toLowerCase().trim()),pi=h.findIndex(x=>/phone|mobile|number|contact/.test(x));
-  if(pi>=0){start=1;m.p=pi;const ni=h.findIndex(x=>/name|customer/.test(x));m.n=ni>=0?ni:(pi===0?1:0);m.s=h.findIndex(x=>/stamp/.test(x))}
-  return rows.slice(start).map((r,i)=>({row:i+start+1,name:String(r[m.n]??'').trim(),phone:r[m.p]??'',stamps:m.s>=0?parseInt(r[m.s])||0:0}));
+  let m={n:0,p:1,s:2,e:-1},start=0;const h=rows[0].map(x=>String(x).toLowerCase().trim()),pi=h.findIndex(x=>/phone|mobile|number|contact/.test(x)),ei=h.findIndex(x=>/mail/.test(x));
+  if(pi>=0||ei>=0){start=1;m.p=pi;m.e=ei;const ni=h.findIndex(x=>/name|customer/.test(x));m.n=ni>=0?ni:[0,1,2].find(i=>i!==pi&&i!==ei);m.s=h.findIndex(x=>/stamp/.test(x))}
+  return rows.slice(start).map((r,i)=>({row:i+start+1,name:String(r[m.n]??'').trim(),phone:m.p>=0?r[m.p]??'':'',email:m.e>=0?String(r[m.e]??'').trim().toLowerCase():'',stamps:m.s>=0?parseInt(r[m.s])||0:0}));
 }
 let imp=[];
 function addCust(mode='one'){
@@ -436,11 +438,11 @@ function addCust(mode='one'){
   sheet(`<span class="lbl">Customers</span><h2 style="margin:6px 0 14px">Add customers</h2><div class="chips"><button class="chip ${one?'on':''}" onclick="addCust('one')">Add one</button><button class="chip ${one?'':'on'}" onclick="addCust('many')">Import a list</button></div>
   ${one?`<label class="lbl">Name</label><input id="an" maxlength="60" placeholder="e.g. Rahul Sharma"><label class="lbl">Mobile number</label><input id="ap" inputmode="tel" placeholder="+${esc((COUNTRIES.find(c=>c.cc===D.me.country)||{}).dial||'')} ...">
     <label class="lbl">Stamps already collected (optional, 0 to ${D.me.card_size-1})</label><input id="as" type="number" min="0" max="${D.me.card_size-1}" value="0"><button class="btn full" onclick="saveOne()">Add customer and create card</button>`
-  :`<p class="sm mu" style="margin-bottom:12px">Upload a <b>CSV or Excel</b> file with the columns <b>Name, Phone, Stamps</b> (Stamps is optional). A card is created for every number automatically.</p>
+  :`<p class="sm mu" style="margin-bottom:12px">Upload a <b>CSV or Excel</b> file with the columns <b>Name, Phone, Email, Stamps</b>. Each row needs a phone or an email (or both); Stamps is optional. A card is created for every customer automatically.</p>
     <details style="margin-bottom:14px"><summary class="btn line sm" style="list-style:none">${ic('eye',20)}See a sample sheet</summary>
-      <div style="overflow-x:auto"><table class="sample"><tr><th></th><th>A</th><th>B</th><th>C</th></tr><tr><td>1</td><td><b>Name</b></td><td><b>Phone</b></td><td><b>Stamps</b></td></tr>
-      <tr><td>2</td><td>Rahul Sharma</td><td>9876543210</td><td>2</td></tr><tr><td>3</td><td>Alex Morgan</td><td>+44 7700 900123</td><td>0</td></tr><tr><td>4</td><td>Priya Nair</td><td>08899776655</td><td></td></tr></table></div>
-      <ul class="sm mu" style="margin:6px 0 0 18px"><li>Row 1 is the heading: <b>Name</b>, <b>Phone</b>, <b>Stamps</b>.</li><li><b>Phone</b>: a mobile number. Numbers without a + get your country's code (+${esc((COUNTRIES.find(c=>c.cc===D.me.country)||{}).dial||'')}). Spaces and a leading 0 are fine.</li>
+      <div style="overflow-x:auto"><table class="sample"><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th></tr><tr><td>1</td><td><b>Name</b></td><td><b>Phone</b></td><td><b>Email</b></td><td><b>Stamps</b></td></tr>
+      <tr><td>2</td><td>Rahul Sharma</td><td>9876543210</td><td></td><td>2</td></tr><tr><td>3</td><td>Alex Morgan</td><td>+44 7700 900123</td><td>alex@example.com</td><td>0</td></tr><tr><td>4</td><td>Priya Nair</td><td></td><td>priya@example.com</td><td></td></tr></table></div>
+      <ul class="sm mu" style="margin:6px 0 0 18px"><li>Row 1 is the heading: <b>Name</b>, <b>Phone</b>, <b>Email</b>, <b>Stamps</b>.</li><li><b>Phone</b>: a mobile number. Numbers without a + get your country's code (+${esc((COUNTRIES.find(c=>c.cc===D.me.country)||{}).dial||'')}). Spaces and a leading 0 are fine.</li>
       <li><b>Stamps</b> (optional): stamps already collected, 0 to ${D.me.card_size-1}. Leave empty for 0.</li><li>Only the first sheet is read. Save as Excel (.xlsx) or CSV.</li></ul></details>
     <input type="file" id="af" accept=".csv,.xlsx,.xls,text/csv" style="padding:10px"><div id="ap2"></div>`}
   <p class="sm mu" style="margin-top:14px">Rewards at or below the starting stamps are given on the customer's next stamp. Only add customers who have agreed to hear from you. Nothing is sent to them automatically.</p>`,1);
@@ -451,16 +453,16 @@ async function readFile(ev){
   try{let rows;if(/\.csv$/i.test(f.name)||f.type==='text/csv')rows=parseCSV(await f.text());
     else{await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''})}
     if(!rows.length)throw new Error('The file is empty');
-    const rec=toRecords(rows),good=rec.filter(r=>normP(r.phone)),bad=rec.filter(r=>!normP(r.phone));imp=good;
-    box.innerHTML=`<div class="note" style="margin-top:14px">${good.length} valid number${good.length===1?'':'s'}${bad.length?` · ${bad.length} to skip`:''}</div>
-    ${good.slice(0,4).map(r=>`<div class="sm" style="padding:6px 0;border-bottom:1px solid var(--line)">${esc(r.name||'Customer')} · ${fmtPhone(normP(r.phone))}${r.stamps?` · ${r.stamps} stamps`:''}</div>`).join('')}${good.length>4?`<div class="sm mu" style="padding-top:6px">and ${good.length-4} more</div>`:''}
-    ${bad.length?`<p class="sm mu" style="margin-top:10px">Skipped rows: ${bad.slice(0,5).map(r=>'row '+r.row).join(', ')}${bad.length>5?'...':''} (invalid mobile number)</p>`:''}
+    const okR=r=>normP(r.phone)||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(r.email),rec=toRecords(rows),good=rec.filter(okR),bad=rec.filter(r=>!okR(r));imp=good;
+    box.innerHTML=`<div class="note" style="margin-top:14px">${good.length} valid customer${good.length===1?'':'s'}${bad.length?` · ${bad.length} to skip`:''}</div>
+    ${good.slice(0,4).map(r=>`<div class="sm" style="padding:6px 0;border-bottom:1px solid var(--line)">${esc(r.name||'Customer')} · ${normP(r.phone)?fmtPhone(normP(r.phone)):esc(r.email)}${r.stamps?` · ${r.stamps} stamps`:''}</div>`).join('')}${good.length>4?`<div class="sm mu" style="padding-top:6px">and ${good.length-4} more</div>`:''}
+    ${bad.length?`<p class="sm mu" style="margin-top:10px">Skipped rows: ${bad.slice(0,5).map(r=>'row '+r.row).join(', ')}${bad.length>5?'...':''} (no valid phone or email)</p>`:''}
     ${good.length?`<button class="btn full" style="margin-top:16px" id="doimp" onclick="runImport()">Import ${good.length} customer${good.length===1?'':'s'}</button>`:''}`;
   }catch(e){box.innerHTML=`<div class="note">${esc(e.message)}</div>`}
 }
 async function saveOne(){try{const r=await api('/api/shop/customers/import','POST',{rows:[{name:$('#an').value,phone:$('#ap').value,stamps:$('#as').value}]});closeSheet();
   toast(r.invalid.length?r.invalid[0].reason:r.cards_added?'Customer added, card created':'This customer already has a card');await refresh(true)}catch(e){toast(e.message)}}
-async function runImport(){const b=$('#doimp');b.disabled=true;b.textContent='Importing...';try{const r=await api('/api/shop/customers/import','POST',{rows:imp.map(x=>({row:x.row,name:x.name,phone:x.phone,stamps:x.stamps}))});closeSheet();
+async function runImport(){const b=$('#doimp');b.disabled=true;b.textContent='Importing...';try{const r=await api('/api/shop/customers/import','POST',{rows:imp.map(x=>({row:x.row,name:x.name,phone:x.phone,email:x.email,stamps:x.stamps}))});closeSheet();
   toast(`${r.cards_added} card${r.cards_added===1?'':'s'} created${r.already?` · ${r.already} already had one`:''}${r.invalid.length?` · ${r.invalid.length} skipped`:''}`);await refresh(true)}catch(e){toast(e.message);b.disabled=false;b.textContent='Try again'}}
 
 /* ---------- rewards ---------- */
@@ -593,7 +595,7 @@ async function loadNt(){try{NTD=await api('/api/shop/notify');}catch(e){return $
 async function sendNt(){const n=NTD?.reach?.[NT.a]??0;
   if(!await ask('Send this message?',`It goes to ${n} customer${n===1?'':'s'} now. It cannot be taken back.`,'Send'))return;
   try{const r=await api('/api/shop/notify','POST',{title:NT.t,body:NT.b,audience:NT.a});toast(`Sent to ${r.reached} phone${r.reached===1?'':'s'}`);NT={a:NT.a,t:'',b:''};paint(true)}catch(e){toast(e.message)}}
-/* ---------- plan & billing. Billing is not switched on yet: upgrading is a WhatsApp message, then we set the plan from admin ---------- */
+/* ---------- plan & billing. Billing is not switched on yet: upgrading is an email to support, then we set the plan from admin ---------- */
 let PRICES=null;
 const daysLeft=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5));
 const planName=k=>PLAN_INFO.find(p=>p.key===k)?.name||k;
@@ -601,14 +603,14 @@ const inTrial=m=>new Date(m.trial_ends)>Date.now()&&!(m.paid_until&&new Date(m.p
 function planPill(){const m=D.me;if(!m.eff)return '';
   return `<button class="pill" onclick="go('plan')">${ic(inTrial(m)?'hourglass':'verified',18)}<span>${inTrial(m)?`Growth trial · ${daysLeft(m.trial_ends)} day${daysLeft(m.trial_ends)===1?'':'s'} left`:planName(m.eff)+' plan'}</span><b>See plans</b></button>`}
 const lockBox=(i,t,p)=>`<div class="lockbox">${ic(i,32)}<h2>${t}</h2><p>${p}</p><button class="btn" onclick="go('plan')">${ic('verified',20)}See plans</button></div>`;
-const upMsg=k=>`https://wa.me/${D.me.support}?text=${encodeURIComponent(`Hi, I want the ${planName(k)} plan for ${D.me.name} (shop code ${D.me.code}).`)}`;
+const upMsg=k=>`mailto:support@bunkwise.in?subject=${encodeURIComponent(planName(k)+' plan for '+D.me.name)}&body=${encodeURIComponent(`Hi, I want the ${planName(k)} plan for ${D.me.name} (shop code ${D.me.code}).`)}`;
 function planView(){const m=D.me,paid=m.paid_until&&new Date(m.paid_until)>Date.now()&&m.plan!=='starter';
   const now=paid?`You are on <b>${planName(m.plan)}</b>, paid until ${fmtDate(m.paid_until)}.`:inTrial(m)?`You are trying <b>Growth</b> free. ${daysLeft(m.trial_ends)} day${daysLeft(m.trial_ends)===1?'':'s'} left (until ${fmtDate(m.trial_ends)}). After that you move to free Starter: nothing is deleted.`:'You are on <b>Starter</b>, free while we are in early access.';
   return `<div class="rule plannow">${ic(paid?'verified':inTrial(m)?'hourglass':'loyalty',28)}<p>${now}</p></div>
   <div class="plans2">${PLAN_INFO.map(p=>`<div class="plan2${p.key===m.eff?' cur':''}${p.hot?' hot':''}">${p.key===m.eff?'<span class="tag">Your plan now</span>':p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="sm mu">${p.sub}</p>
     ${p.key==='starter'&&!paid?'<div class="pr">Free <small>for now</small></div>':`<div class="pr" data-plan="${p.key}">${planPrice(p.key)}</div>`}<ul>${p.feat.map(f=>`<li>${ic('check',18)}${esc(f)}</li>`).join('')}</ul>
-    ${p.key===m.eff||p.key==='starter'?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" target="_blank" rel="noopener">${ic('brand-whatsapp',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
-  <p class="sm mu" style="margin-top:14px">Online payment is coming soon. For now, message us and we switch your plan on the same day. Prices per month, before tax.</p>`}
+    ${p.key===m.eff||p.key==='starter'?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
+  <p class="sm mu" style="margin-top:14px">Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, before tax.</p>`}
 function planPrice(k){const p=PRICES?.find(x=>x.grp===D.me.grp&&x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:p.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month</small>`:'&nbsp;'}
 async function loadPlans(){try{PRICES=PRICES||(await api('/api/plans')).prices;document.querySelectorAll('.pr[data-plan]').forEach(e=>e.innerHTML=planPrice(e.dataset.plan))}catch{}}
 // once, when the trial has ended: say plainly what changed
@@ -652,7 +654,6 @@ function settings(){
     <label class="lbl">Currency (bills and customer levels)</label><select id="scur">${[...new Set(COUNTRIES.map(c=>c.cur))].sort().map(c=>`<option ${c===m.currency?'selected':''}>${c}</option>`).join('')}</select>
     <label class="lbl">Time zone ("today" and daily stats)</label><select id="stz">${[...new Set([m.timezone,...(Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):[])])].map(z=>`<option ${z===m.timezone?'selected':''}>${esc(z)}</option>`).join('')}</select></div>
     <div class="rule"><h3>Stamps</h3><p class="field-help">Your card has <b>${m.card_size}</b> stamps: the same as your biggest reward. Change it in Rewards. The stamp design, colours and pictures are in <a href="#" onclick="stab='card';paint(1);return false" style="text-decoration:underline">Card design</a>.</p>
-    <label class="chk"><input type="checkbox" id="aa" ${m.auto_approve?'checked':''}>Auto-approve stamps (no staff tap needed)</label>
     <label class="chk"><input type="checkbox" id="mm" ${m.multi_per_day?'checked':''}>Allow more than one stamp per customer per day</label>
     <label class="chk"><input type="checkbox" id="fl" ${m.fraud_limits?'checked':''}>Block scan abuse: at most 2 scans an hour, and a 10-minute wait after you decline one (recommended)</label>
     <div class="g2" style="gap:12px;margin-top:10px"><div><label class="lbl" for="sx">Stamps expire</label><select id="sx">${[[0,'Never'],[1,'After 1 month without a visit'],[2,'After 2 months without a visit'],[3,'After 3 months without a visit'],[6,'After 6 months without a visit']].map(([v,l])=>`<option value="${v}" ${(m.stamp_expiry_months||0)===v?'selected':''}>${l}</option>`).join('')}</select></div>
@@ -719,9 +720,7 @@ let inkC='';
 function pickC(v){v=v===INK0?'':String(v).toLowerCase();inkC=v;$('#gp').style.setProperty('--stamp',v||INK0);$('#cpi').value=v||INK0;
   document.querySelectorAll('#cp button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===v));cdRepaint()}
 async function save(){
-  const aa=$('#aa').checked;
-  if(aa!==D.me.auto_approve&&!await ask(aa?'Turn on auto-approve?':'Turn off auto-approve?',aa?'Every stamp request is approved at once, without staff checking the customer is in the shop. Anyone with your QR code or shop code can collect stamps.':'Each stamp request will wait for staff to approve it.',aa?'Yes, auto-approve':'Turn off'))return;
-  try{await api('/api/shop/settings','PATCH',{name:$('#sn').value,phone:$('#sp').value,address:$('#sa').value,hours:$('#sh').value,review_url:$('#rv').value,instagram:$('#ig').value,whatsapp:$('#wa').value,country:$('#scc').value,currency:$('#scur').value,timezone:$('#stz').value,auto_approve:aa,multi_per_day:$('#mm').checked,fraud_limits:$('#fl').checked,stamp_expiry_months:+$('#sx').value,welcome_stamps:+$('#sw').value,birthday_stamps:+$('#sbd').value});toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
+  try{await api('/api/shop/settings','PATCH',{name:$('#sn').value,phone:$('#sp').value,address:$('#sa').value,hours:$('#sh').value,review_url:$('#rv').value,instagram:$('#ig').value,whatsapp:$('#wa').value,country:$('#scc').value,currency:$('#scur').value,timezone:$("#stz").value,multi_per_day:$('#mm').checked,fraud_limits:$('#fl').checked,stamp_expiry_months:+$('#sx').value,welcome_stamps:+$('#sw').value,birthday_stamps:+$('#sbd').value});toast('Saved');await refresh(true)}catch(e){toast(e.message)}}
 async function setPaused(p){
   if(p&&!await ask('Pause your loyalty program?','Customers cannot collect stamps or redeem rewards until you resume. Requests waiting now are closed. Stamps and rewards are kept.','Pause program',1))return;
   try{await api('/api/shop/pause','POST',{paused:p});toast(p?'Program paused':'Program resumed');await refresh(true);live()}catch(e){toast(e.message)}}
