@@ -17,35 +17,35 @@
     },
     {
       "source": "/s/:slug",
-      "destination": "/customer.html"
+      "destination": "/customer"
     },
     {
       "source": "/card",
-      "destination": "/customer.html"
+      "destination": "/customer"
     },
     {
       "source": "/shop",
-      "destination": "/shop.html"
+      "destination": "/shop"
     },
     {
       "source": "/login",
-      "destination": "/shop.html"
+      "destination": "/shop"
     },
     {
       "source": "/staff",
-      "destination": "/shop.html"
+      "destination": "/shop"
     },
     {
       "source": "/counter",
-      "destination": "/shop.html"
+      "destination": "/shop"
     },
     {
       "source": "/start",
-      "destination": "/start.html"
+      "destination": "/start"
     },
     {
       "source": "/privacy",
-      "destination": "/privacy.html"
+      "destination": "/privacy"
     }
   ],
   "headers": [

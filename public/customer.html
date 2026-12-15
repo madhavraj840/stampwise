@@ -39,14 +39,14 @@ async function loginView(step){
     $('#ed').onclick=()=>loginView();$('#again').onclick=()=>send(true);$('#code').focus();
     const ok=async()=>{const b=$('#ok');b.disabled=true;try{await api('/api/auth/verify','POST',{ticket:draft.ticket,code:$('#code').value});done()}catch(x){toast(x.message);b.disabled=false;if(x.code==='CODE_EXPIRED')$('#code').value=''}};
     $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});return}
-  const nw=draft.mode==='new',today=new Date().toISOString().slice(0,10);
+  const nw=draft.mode==='new',yr=n=>{const d=new Date();d.setFullYear(d.getFullYear()-n);return d.toISOString().slice(0,10)};
   app.innerHTML=`${mast()}<main class="auth">${shop?`<div class="logohead" style="margin-bottom:8px">${shop.logo_ver?`<img class="logo" alt="" src="/api/logo/${shop.id}?v=${shop.logo_ver}">`:''}<span class="lbl">Joining ${esc(shop.name)}</span></div>`:'<span class="lbl">Welcome</span>'}<h1>Collect stamps. Win rewards.</h1>${shop&&refFor(slug)?`<div class="fnote">${ic('gift',22)}<span>A friend invited you to ${esc(shop.name)}. Join and get your first stamp!</span></div>`:''}
     ${shop?.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(shop.name)} has paused its loyalty program. You can still create your card now.</div></div>`:''}
     <div class="seg" role="group" aria-label="New or returning" style="margin-bottom:20px"><button class="${nw?'on':''}" id="mnew" aria-pressed="${nw}">New customer</button><button class="${nw?'':'on'}" id="mback" aria-pressed="${!nw}">Already a customer?</button></div>
     ${nw?`<label class="lbl" for="nm">Your name</label><input id="nm" maxlength="60" autocomplete="name" placeholder="e.g. Alex Morgan" value="${esc(draft.nm||'')}">
       <label class="lbl" for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com" value="${esc(draft.em||'')}">
       <label class="lbl" for="ph">Mobile number</label>${phoneRow(draft.ph)}<p class="field-help" style="margin-top:-8px">Give your email, your mobile number, or both. With an email you can open your card on any phone.</p>
-      <label class="lbl" for="bd">Birthday (optional)</label><input id="bd" type="date" min="1900-01-01" max="${today}" value="${esc(draft.bd||'')}">
+      <label class="lbl" for="bd">Birthday (optional)</label><input id="bd" type="date" min="${yr(110)}" max="${yr(5)}" value="${esc(draft.bd||'')}">
       <label class="chk"><input type="checkbox" id="tc" ${draft.tc?'checked':''}><span>I agree to the <a href="/privacy" target="_blank" style="text-decoration:underline">terms and privacy policy</a></span></label>
       <label class="chk"><input type="checkbox" id="mk" ${draft.mk?'checked':''}><span>Send me offers from the shops I join (optional, you can stop any time)</span></label>
       <button class="btn big full" id="go" data-busy="Getting your card…">Get my card</button>`
@@ -64,6 +64,7 @@ async function send(again){
   if(!email&&!phone)return toast(nw?'Enter your email or mobile number':draft.how==='email'?'Enter your email':'Enter your mobile number');
   if(nw&&(draft.nm||'').trim().length<2)return toast('Add your name');
   if(nw&&!draft.tc)return toast('Please accept the terms and privacy policy');
+  const bd=$('#bd');if(nw&&bd&&(bd.validity.badInput||draft.bd&&(draft.bd<bd.min||draft.bd>bd.max)))return toast('Enter a valid birthday, or leave it empty');
   const b=$('#go')||$('#again');if(b)b.disabled=true;
   try{const r=await api('/api/auth/login','POST',nw?{join:true,name:draft.nm,email,phone,birthday:draft.bd||null,terms:true,marketing:!!draft.mk}:{email,phone});
     if(r.ticket){draft.ticket=r.ticket;draft.sent_to=r.sent_to;if(again)toast('New code sent');return loginView('code')}done()}
@@ -287,4 +288,4 @@ async function boot(){
   route();watchPending(1);if(slug&&!scanned)askScan();if(pushOn())custPush(true); // the server may have dropped this phone (expired): send it again quietly
 }
 boot();
-</script><!-- TEMP palette --><script src="/palette-dev.js" defer></script></body></html>
+</script></body></html>

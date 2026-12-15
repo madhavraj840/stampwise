@@ -50,7 +50,7 @@ Open right now:
 - [ ] (you) **"₹X more to Gold" for customers:** the shop screen already says "Customers never see amounts". Show customers the amount, show only "2 more visits"-style progress, or nothing?
 - [ ] (you) Birthday stamps arrive at the start of the birthday week (up to 6 days early) so the customer has a week to come in. OK?
 - [x] (you, 13 Dec: yes, shop sets the months) Stamp expiry counts from the last visit (no visit for N months wipes the stamps), not per stamp. OK?
-- [ ] (you) Test it locally, then say "deploy" when happy. Going live = back up the database, push to GitHub, and migrations 011 + 012 + 013 run on deploy.
+- [x] (you, 13 Dec) Tested and deployed: backed up, pushed, migrations ran.
 - [x] (you, 13 Dec: changed) Undoing a friend's only visit now also takes back the inviter's bonus (unless it already paid for a reward). Was: a friend's undone stamp does NOT take back the referrer's bonus (the shop can undo the bonus stamp from that customer's history). OK?
 - [x] (you, 13 Dec: yes) Google review prompt now shows from the customer's 2nd visit (was: every approved stamp, once a week). OK?
 - [x] (you) Delete the Wallet key file from Downloads (stampwise-wallet-56cfa2c2d674.json): it is already copied into `.env`.
@@ -61,7 +61,7 @@ Open right now:
 
 Each part is built, run locally for you to test, and only pushed live when you say so.
 
-- [x] Part 1. Counter + waiting states (built and tested locally)
+- [x] Part 1. Counter + waiting states (live)
   - [x] Loading / "Sending code…" / "Saving…" / "Logging in…" on buttons, a thin bar at the top while saving, "Loading…" screen on first open.
   - [x] Approvals tab is now the Counter: type phone (creates the customer if new) or scan the customer's QR, REWARD READY in yellow with "Give it now", 10-second Undo.
   - [x] Customers have a "My QR" button on their card for the staff to scan.
@@ -76,19 +76,19 @@ Each part is built, run locally for you to test, and only pushed live when you s
   - [x] Welcome stamps and birthday stamps (0 to 5 each, shop decides). Birthday stamps go at the start of the birthday week.
   - [x] Private note per customer. Stamp history with "Undo" (needs a reason).
   - [ ] Customer side: "₹X more to Gold" (needs your decision, see section 2b).
-- [x] Part 3. Staff logins (built and tested locally)
+- [x] Part 3. Staff logins (live)
   - [x] Owner adds staff in Settings → Staff (name, email, password). Staff log in on the same page and see only Counter and Winners.
   - [x] Staff can undo only their own stamps. Owner sees "by Name" in history and stamps per staff (30 days).
   - [x] Turning access off or changing the password signs them out at once.
   - [ ] Alert on odd volumes: not built yet.
   - [x] Staff limit per plan (Starter 1, Growth 5, Premium 15): built with plans.
-- [x] Part 4. Growth tools (built and tested locally)
+- [x] Part 4. Growth tools (live)
   - [x] Starter cards: 12 kinds of shop (Café, Salon, Bakery…), each with a stamp, colours and rewards, shown live on the card before using it.
   - [x] Posters tab: Collect stamps (yellow), Members club (dark gold), How to join (white, 3 steps), Table tent (fold), Instagram story picture.
   - [x] Referrals: on/off, 1-5 bonus stamps, most friends per customer (5-100). Customers share their own link from their card;
         the friend's first approved stamp pays the bonus once. Own link, tampered links and existing customers don't count. Stats + top inviters.
   - [x] Google review prompt: already there; now from the 2nd visit.
-- [~] Part 5. Plans, trial, billing switch, admin panel (built locally 10 Dec 2026, NOT live; migration 016)
+- [~] Part 5. Plans, trial, billing switch, admin panel (live since 13 Dec 2026; migration 016)
   - [x] Starter / Growth / Premium with locks: notifications (Starter 0, Growth 2, Premium 4 a week), staff logins (1 / 5 / 15).
   - [x] 7-day Growth trial for every shop (existing shops: from the day 016 runs), then free Starter. Never cut off.
   - [x] Trial pill on Overview, Plan & billing page (upgrade = email to support@bunkwise.in), one-time "your trial ended, you lose X" sheet.
@@ -96,10 +96,10 @@ Each part is built, run locally for you to test, and only pushed live when you s
   - [x] Admin: plan column, "Set plan (manual payment)" (e.g. growth 12), "Extend Growth trial", Plan prices.
   - [ ] (you) Decide the real prices.
   - [ ] Not built: online checkout (Razorpay/Paddle), payment reminders, price locked per shop at sign-up, the 7-day Starter second trial phase, sales leads list.
-- [~] Part 6. Customer web push (built locally, NOT live; migration 015)
+- [~] Part 6. Customer web push (live since 13 Dec 2026, migration 015; off until VAPID keys are set on Vercel)
   - [x] Ask on the home screen, send screen with audience counts, 9:00 to 21:00 only, max per week by plan, opt-out (offers switch and "Turn off"), automatic "reward ready" message.
   - [ ] Not built: iPhone "Add to Home Screen" guide, test send to yourself.
-- [~] Part 7. Google Wallet: built locally (NOT live). On only when GOOGLE_WALLET_ISSUER_ID + GOOGLE_WALLET_KEY are set on Vercel. Passes are a snapshot (no live updates yet).
+- [~] Part 7. Google Wallet: live code, switched off. On only when GOOGLE_WALLET_ISSUER_ID + GOOGLE_WALLET_KEY are set on Vercel. Passes are a snapshot (no live updates yet).
 
 ---
 

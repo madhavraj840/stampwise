@@ -39,7 +39,7 @@ const foot=()=>`</main><footer class="ftr"><div class="w"><div class="cols">
 <div><b>Learn</b><a href="/blog">Blog</a><a href="/help">Help centre</a><a href="mailto:support@bunkwise.in">Email us</a></div>
 <div><b>Sign in</b><a href="/login">Shop log in</a><a href="/staff">Staff log in</a><a href="/card">Find my card</a></div></div>
 <div class="base"><span>© ${new Date().getFullYear()} Stampwise</span><a href="/privacy">Privacy</a></div></div></footer>
-<script src="/site.js?v=${V}" defer></script><!-- TEMP palette --><script src="/palette-dev.js" defer></script></body></html>`;
+<script src="/site.js?v=${V}" defer></script></body></html>`;
 const page=(url,meta,body)=>pages.push({url,html:head({url,...meta})+body+foot()});
 const band=(h='Make your card in two minutes.',p='Free to start. No payment details. Print your poster today.')=>`<section class="sec tight"><div class="w"><div class="band"><div><h2>${h}</h2><p>${p}</p></div><a class="btn lt" href="/start">Create your card</a></div></div></section>`;
 const tick=t=>`<li>${ic('circle-check',20)}<span>${t}</span></li>`;
@@ -101,7 +101,7 @@ const POSTS=[
 /* ---------- pages ---------- */
 // home
 page('/',{title:'Stampwise: digital loyalty cards for small shops',desc:'Stamp cards, points, prepaid and memberships on your customers\' phones. No app to install. Made for cafés, salons, bakeries and shops.',
-  extra:`<script>try{if(localStorage.getItem('home')&&!/[?&](home|palette)/.test(location.search))location.replace('/card')}catch(e){}</script>`},`
+  extra:`<script>try{if(localStorage.getItem('home')&&!/[?&](home)/.test(location.search))location.replace('/card')}catch(e){}</script>`},`
 <section class="hero"><div class="w split"><div><h1>Your regulars, <span>coming back for more.</span></h1>
 <p class="lead">Loyalty cards on your customers' phones: stamps, points, prepaid balance or memberships. No app to download. Set up in two minutes, print your poster, start stamping today.</p>
 <div class="ctas"><a class="btn" href="/start">Create your card free</a><a class="btn ghost" href="/card-types">See the 7 card types</a></div>

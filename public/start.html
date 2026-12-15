@@ -84,4 +84,4 @@ function codeStep(t,cred){$('.st-form').innerHTML=head('Check your email',`Enter
   $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
   $('#again').onclick=async e=>{e.preventDefault();try{codeStep(await api('/api/shop/login','POST',cred),cred);toast('New code sent')}catch(x){toast(x.message)}}}
 (async()=>{if(!S.cc)S.cc=(await api('/api/geo').catch(()=>({}))).country||'IN';if(!COUNTRIES.some(c=>c.cc===S.cc))S.cc='IN';draw()})();
-</script><!-- TEMP palette --><script src="/palette-dev.js" defer></script></body></html>
+</script></body></html>

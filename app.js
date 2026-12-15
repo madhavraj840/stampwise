@@ -115,8 +115,9 @@ const C=auth('customer');
 const cleanName=s=>String(s||'').trim().replace(/\s+/g,' ').slice(0,60);
 const cleanEmail=s=>String(s||'').trim().toLowerCase().slice(0,200);
 const custEmail=v=>{const e=cleanEmail(v);if(e&&!EMAIL.test(e))throw err(400,'Enter a valid email');return e||null};
-const birthday=v=>{if(!v)return null;const d=new Date(String(v)+'T00:00:00Z');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||isNaN(d)||d.getUTCFullYear()<1900||d>new Date())throw err(400,'Enter a valid birthday');return v};
+// a real calendar date (no 31 Feb) for someone aged 5 to 110
+const birthday=v=>{if(!v)return null;v=String(v);const d=new Date(v+'T00:00:00Z'),age=(Date.now()-d)/315576e5;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||isNaN(d)||d.toISOString().slice(0,10)!==v||age<5||age>110)throw err(400,'Enter a valid birthday');return v};
 /* Join (join:true) or sign in, with an email and/or a phone number (sent as +<code><number>).
    An email or number that already has an account must be proved: a code goes to that account's email.
    Accounts with a phone only (made before emails existed) still open with the number alone, as before. */
