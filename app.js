@@ -437,9 +437,17 @@ const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
 const PLANS={starter:{staff:1,msgs:0},growth:{staff:5,msgs:2},premium:{staff:15,msgs:4}},RANK=Object.keys(PLANS);
 const planOf=s=>{const now=Date.now();return RANK[Math.max(0,new Date(s.trial_ends)>now?1:0,s.paid_until&&new Date(s.paid_until)>now?RANK.indexOf(s.plan):0)]};
 const limitsOf=async id=>{const s=await one('select plan,trial_ends,paid_until from shops where id=$1',[id]);return{plan:planOf(s),...PLANS[planOf(s)]}};
-const priceGrp=country=>country==='IN'?'IN':'INTL';
-let priceCache;const prices=async()=>{if(!priceCache||Date.now()-priceCache.t>3e5)priceCache={t:Date.now(),rows:await q('select grp,plan,currency,monthly from plan_prices order by grp,monthly')};return priceCache.rows};
-app.get('/api/plans',h(async(req,res)=>res.set('Cache-Control','public, max-age=300').json({prices:await prices(),limits:PLANS})));
+/* prices: one USD list (admin → Plan prices), shown in the visitor's currency, before tax.
+   ponytail: rates from open.er-api.com once a day per server instance; USD if they can't be fetched. Paddle checkout must charge the same rounded amounts */
+let priceCache,rates={t:0,r:{USD:1}};
+const prices=async()=>{if(!priceCache||Date.now()-priceCache.t>3e5)priceCache={t:Date.now(),rows:await q("select plan,monthly from plan_prices where currency='USD' order by monthly")};return priceCache.rows};
+const getRates=async()=>{if(Date.now()-rates.t>864e5){rates.t=Date.now()-864e5+6e5; // on failure, try again in 10 minutes
+  const j=await fetch('https://open.er-api.com/v6/latest/USD',{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>null);if(j?.result==='success')rates={t:Date.now(),r:j.rates}}return rates.r};
+// round up to a round number: 1 significant digit (2768 → 3000), 2 when it starts with 1 (110.2 → 120)
+const roundUp=x=>{const p=10**Math.floor(Math.log10(x)),s=x/p<2?p/10:p;return Math.max(1,Math.ceil(x/s-1e-9)*s)};
+const CUR_OF=Object.fromEntries(COUNTRIES.map(c=>[c.cc,c.cur]));
+app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
+  res.set('Cache-Control','private, max-age=300').json({currency:cur,prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
 const ME='id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
@@ -464,7 +472,7 @@ app.get('/api/shop/sync',SC,h(async(req,res)=>{
     !full?null:req.staff?q('select id,name from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,
       (select coalesce(sum(n),0) from stamp_requests r where r.decided_by=st.id and r.status='approved' and r.decided_at>now()-interval '30 days')::int stamps30
       from shop_staff st where st.shop_id=$1 order by st.id`,[id])]);
-  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.grp=priceGrp(me.country);me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
+  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
   const last=(a,c)=>a.length?new Date(a[a.length-1].u).toISOString()+'|'+a[a.length-1].id:c||null;
   res.set('Cache-Control','private, no-cache').json({me,rewards,tiers,pending,cards,claims,c:last(cards,req.query.c),l:last(claims,req.query.l),more:cards.length===L||claims.length===L});
 }));

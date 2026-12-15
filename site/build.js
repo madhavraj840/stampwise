@@ -137,12 +137,12 @@ ${band()}`);
 
 // pricing
 const {PLAN_INFO,PLAN_CMP,TRIAL_DAYS}=require('../public/plans.js');
-// prices come from the database (admin → Plan prices) through /api/plans, filled in by site.js; the page works without them
+// prices: one USD list in the database (admin → Plan prices), converted to the visitor's currency by /api/plans and filled in by site.js
 page('/pricing',{title:'Pricing | Stampwise',desc:`Simple plans for small shops. Try Growth free for ${TRIAL_DAYS} days, no payment details.`},`
 <section class="hero"><div class="w" style="text-align:center"><h1>Simple plans. Start free.</h1><p class="lead" style="margin:16px auto 0">Try Growth free for ${TRIAL_DAYS} days. No payment details. After the trial, Starter stays free while we are in early access.</p>
-<div class="cur" role="group" aria-label="Show prices for"><button data-g="IN" aria-pressed="true">India (₹)</button><button data-g="INTL" aria-pressed="false">Other countries ($)</button></div>
+<p class="cur mu sm" style="margin-top:18px">&nbsp;</p>
 <div class="plans" style="text-align:left">${PLAN_INFO.map(p=>`<div class="plan${p.hot?' hot':''}">${p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="mu sm">${p.sub}</p><div class="pr" data-plan="${p.key}">&nbsp;<small></small></div><ul class="clean">${p.feat.map(tick).join('')}</ul><a class="btn${p.hot?'':' ghost'}" href="/start">Start free</a></div>`).join('')}</div>
-<p class="mu xs" style="margin-top:16px">Prices per month, before tax. Cancel any time.</p></div></section>
+<p class="mu xs" style="margin-top:16px">Prices per month, before tax (tax is added at checkout where it applies). Same plans in every country, shown in your currency. Cancel any time.</p></div></section>
 <section class="sec sand"><div class="w"><h2>Compare plans</h2><div class="tbl"><table class="cmp"><thead><tr><th></th>${PLAN_INFO.map(p=>`<th>${p.name}</th>`).join('')}</tr></thead><tbody>${PLAN_CMP.map(r=>`<tr>${r.map((c,i)=>i?`<td>${c==='Yes'?ic('check',20):c==='No'?'<span class="mu">—</span>':c}</td>`:`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></section>${band()}`);
 
 // card types

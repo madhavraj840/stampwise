@@ -94,7 +94,7 @@ Each part is built, run locally for you to test, and only pushed live when you s
   - [x] Trial pill on Overview, Plan & billing page (upgrade = email to support@bunkwise.in), one-time "your trial ended, you lose X" sheet.
   - [x] Pricing page reads prices from the database, India ₹ / other countries $. Prices are PLACEHOLDERS (₹499/999/1,999, $19/35/59): change them in admin → Plan prices.
   - [x] Admin: plan column, "Set plan (manual payment)" (e.g. growth 12), "Extend Growth trial", Plan prices.
-  - [ ] (you) Decide the real prices.
+  - [x] (you, 15 Dec) Prices: US$30 / 50 / 100 a month before tax, same in every country, shown in the visitor's currency rounded up (India ₹3,000 / 5,000 / 10,000). Rates fetched daily.
   - [ ] Not built: online checkout (Razorpay/Paddle), payment reminders, price locked per shop at sign-up, the 7-day Starter second trial phase, sales leads list.
 - [~] Part 6. Customer web push (live since 13 Dec 2026, migration 015; off until VAPID keys are set on Vercel)
   - [x] Ask on the home screen, send screen with audience counts, 9:00 to 21:00 only, max per week by plan, opt-out (offers switch and "Turn off"), automatic "reward ready" message.
@@ -111,7 +111,7 @@ Company and payments:
 - [ ] Company email (Zoho or Google Workspace).
 - [ ] GST for the company + LUT (zero GST on foreign sales), via a CA.
 - [ ] Razorpay account (India payments).
-- [ ] Paddle account (foreign payments, they handle foreign taxes). Approval can take weeks.
+- [x] (15 Dec) Paddle account made. Paddle is the main checkout (most shops are outside India); Razorpay only if Indian shops need it.
 - [ ] Google Pay & Wallet Console with the company Gmail, then ask for issuer approval (turns on Google Wallet).
 - [ ] Meanwhile: manual payments (your GST or PayPal) can be recorded in admin once Part 5 is built.
 
@@ -129,7 +129,7 @@ Setup before marketing:
 
 ## 5. AFTER THE COMPANY IS READY
 
-- [ ] (me) Connect Razorpay and Paddle checkout, then switch admin billing to "Checkout" mode.
+- [ ] (me) Connect Paddle checkout (same rounded prices per currency as the pricing page), then switch admin billing to "Checkout" mode.
 - [ ] (me) Switch on Google Wallet in admin and fix anything the first real test shows.
 - [ ] (me) Apple Wallet (needs a paid Apple developer account).
 

@@ -611,8 +611,8 @@ function planView(){const m=D.me,paid=m.paid_until&&new Date(m.paid_until)>Date.
     ${p.key==='starter'&&!paid?'<div class="pr">Free <small>for now</small></div>':`<div class="pr" data-plan="${p.key}">${planPrice(p.key)}</div>`}<ul>${p.feat.map(f=>`<li>${ic('check',18)}${esc(f)}</li>`).join('')}</ul>
     ${p.key===m.eff||p.key==='starter'?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
   <p class="sm mu" style="margin-top:14px">Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, before tax.</p>`}
-function planPrice(k){const p=PRICES?.find(x=>x.grp===D.me.grp&&x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:p.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month</small>`:'&nbsp;'}
-async function loadPlans(){try{PRICES=PRICES||(await api('/api/plans')).prices;document.querySelectorAll('.pr[data-plan]').forEach(e=>e.innerHTML=planPrice(e.dataset.plan))}catch{}}
+function planPrice(k){const p=PRICES?.prices.find(x=>x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:PRICES.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month + tax</small>`:'&nbsp;'}
+async function loadPlans(){try{PRICES=PRICES||await api('/api/plans?cur='+encodeURIComponent(D.me.currency||''));document.querySelectorAll('.pr[data-plan]').forEach(e=>e.innerHTML=planPrice(e.dataset.plan))}catch{}}
 // once, when the trial has ended: say plainly what changed
 function trialEnded(){const m=D.me;if(m.staff||m.eff!=='starter'||new Date(m.trial_ends)>Date.now()||store.get('trialend'+m.id))return;store.set('trialend'+m.id,1);
   sheet(`<h2 style="margin:0 0 8px">Your Growth trial has ended</h2><p class="mu">You are now on free Starter. Your card, customers and stamps stay exactly as they are.</p>

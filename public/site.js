@@ -17,12 +17,10 @@ if(st){let n=st.querySelectorAll('.wc-dots i.on').length;const dots=st.querySele
 $$('.types').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
   $$('.typeview').forEach(v=>v.hidden=v.dataset.type!==b.dataset.type)}));
-// pricing: prices from the server, India or everyone else (guessed from the time zone)
-const cur=$('.cur');if(cur)fetch('/api/plans').then(r=>r.json()).then(({prices})=>{
-  const show=g=>{cur.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===g));
-    prices.filter(p=>p.grp===g).forEach(p=>{const e=$(`.pr[data-plan="${p.plan}"]`);if(e)e.innerHTML=new Intl.NumberFormat(g==='IN'?'en-IN':'en-US',{style:'currency',currency:p.currency,maximumFractionDigits:0}).format(p.monthly)+' <small>/ month</small>'})};
-  cur.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.g)});
-  show(/Calcutta|Kolkata/.test(Intl.DateTimeFormat().resolvedOptions().timeZone)?'IN':'INTL')}).catch(()=>{});
+// pricing: one price list, converted by the server into the visitor's currency (from their country)
+const cur=$('.cur');if(cur)fetch('/api/plans').then(r=>r.json()).then(({currency,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0});
+  prices.forEach(p=>{const e=$(`.pr[data-plan="${p.plan}"]`);if(e)e.innerHTML=f.format(p.monthly)+' <small>/ month</small>'});
+  cur.textContent='Prices in '+currency+(currency==='USD'?'':' (US$'+prices.map(p=>p.usd).join(' / ')+')')}).catch(()=>{});
 // help search: filter questions as you type
 const q=$('#hq');if(q)q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();
   $$('.hgroup details').forEach(d=>{const ok=!v||d.textContent.toLowerCase().includes(v);d.hidden=!ok;if(v&&ok)d.open=true});
