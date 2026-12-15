@@ -65,7 +65,7 @@ function step5(){const cc=S.cc||'IN';return head('Create your account','Your car
   <label class="lbl" for="e">Email</label><input id="e" type="email" autocomplete="username" value="${esc(S.email||'')}" oninput="S.email=this.value">
   <label class="lbl" for="pw">Password (at least 8 characters)</label><input id="pw" type="password" autocomplete="new-password" oninput="S.pw=this.value" onkeydown="if(event.key==='Enter')go(1)">
   <label class="chk"><input type="checkbox" onchange="$('#pw').type=this.checked?'text':'password'"> Show password</label>
-  <p class="sm mu">We will email you a code to confirm. By creating an account you agree to the <a href="/privacy" target="_blank">terms and privacy policy</a>.</p>`+nav('Create my card','Creating…')}
+  <p class="sm mu">We will email you a code to confirm. By creating an account you agree to the <a href="/terms" target="_blank">terms of service</a> and <a href="/privacy" target="_blank">privacy policy</a>.</p>`+nav('Create my card','Creating…')}
 function go(d){
   if(d>0&&S.step===1&&S.name.trim().length<2){toast('Enter your shop name');return $('#n').focus()}
   if(d>0&&S.step===3&&S.type==='stamp'&&S.reward.trim().length<2){toast('Describe the reward');return $('#rw').focus()}

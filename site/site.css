@@ -129,7 +129,7 @@ table.cmp th:first-child,table.cmp td:first-child{text-align:left}table.cmp thea
 .post .cv{aspect-ratio:16/10;border-radius:18px;display:grid;place-items:center;padding:18px;overflow:hidden}
 .post .cv .wc{max-width:230px;transform:rotate(-4deg)}
 .post h3{font-size:20px}.post:hover h3{text-decoration:underline}
-.art{max-width:720px;margin:0 auto}
+.art{max-width:764px;margin:0 auto;padding:0 22px}
 .art h1{font-size:clamp(34px,5vw,50px);margin:6px 0 14px}
 .art h2{font-size:28px;margin:40px 0 12px}.art p,.art li{font-size:18px;line-height:1.7}.art p{margin-top:14px}
 .art ul,.art ol{margin:14px 0 0 22px;display:grid;gap:8px}
