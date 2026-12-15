@@ -472,7 +472,13 @@ app.post('/api/shop/paddle/portal',S,h(async(req,res)=>{const s=await one('selec
   if(!PADDLE||!s.paddle_customer)throw err(404,'No subscription yet');
   const p=await paddle(`/customers/${s.paddle_customer}/portal-sessions`,{subscription_ids:s.paddle_sub?[s.paddle_sub]:[]});res.json({url:p.urls.general.overview})}));
 // webhook (Paddle → Notifications → destination https://<site>/api/paddle/webhook, subscription events). Signature: HMAC-SHA256 of "ts:body"
+// only Paddle's own servers may call it: their IP list comes from <api>/ips (kept an hour; the old list stays if a refresh fails)
+let pips={t:0,b:null};const paddleIps=async()=>{if(Date.now()-pips.t>36e5){
+  const j=await fetch(PAPI+'/ips',{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>null);
+  if(j?.data?.ipv4_cidrs?.length){const b=new (require('net').BlockList)();for(const c of j.data.ipv4_cidrs){const[a,n]=c.split('/');b.addSubnet(a,+(n||32),'ipv4')}pips={t:Date.now(),b}}}return pips.b};
 app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_WEBHOOK_SECRET;if(!PADDLE||!sec||!req.raw)throw err(404,'Not found');
+  const ips=await paddleIps(),ip=String(req.ip||'').replace(/^::ffff:/,'');if(!ips)throw err(503,'Try again later');
+  if(!require('net').isIPv4(ip)||!ips.check(ip,'ipv4'))throw err(403,'Forbidden');
   const sig=Object.fromEntries(String(req.get('paddle-signature')||'').split(';').map(x=>x.split('='))),mac=crypto.createHmac('sha256',sec).update(sig.ts+':'+req.raw).digest('hex');
   if(!sig.h1||sig.h1.length!==mac.length||!crypto.timingSafeEqual(Buffer.from(sig.h1),Buffer.from(mac))||Math.abs(Date.now()/1e3-sig.ts)>300)throw err(401,'Bad signature');
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
