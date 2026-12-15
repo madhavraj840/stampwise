@@ -105,3 +105,13 @@ async function scanCamera(onCode,onFail){
     let last=0;(async function tick(t){if(!on)return;if(t-last>150){last=t;try{const r=await detect();if(r){stop();return onCode(r)}}catch{}}requestAnimationFrame(tick)})(0);
   }catch{stop();onFail&&onFail()}
 }
+/* ~1 s of confetti (a stamp lands, a plan is upgraded). One canvas, removed afterwards; skipped when the phone asks for less motion */
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches||$('#confetti'))return;
+  const cv=document.createElement('canvas'),g=cv.getContext('2d'),W=cv.width=innerWidth,H=cv.height=innerHeight,C=['#E0A800','#0B6B57','#1B3A9B','#D6336C','#F76707','#7048E8'];
+  cv.id='confetti';document.body.append(cv);
+  const p=Array.from({length:90},()=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*12,vy:-Math.random()*11-4,s:Math.random()*6+5,a:Math.random()*6,va:(Math.random()-.5)*.4,c:C[Math.random()*C.length|0]}));
+  const t0=performance.now();(function f(t){const k=(t-t0)/1000;if(k>1.1)return cv.remove();g.clearRect(0,0,W,H);g.globalAlpha=k<.75?1:Math.max(0,(1.1-k)/.35);
+    for(const o of p){o.vy+=.45;o.x+=o.vx;o.y+=o.vy;o.a+=o.va;g.save();g.translate(o.x,o.y);g.rotate(o.a);g.fillStyle=o.c;g.fillRect(-o.s/2,-o.s/4,o.s,o.s/2);g.restore()}
+    requestAnimationFrame(f)})(t0);
+}

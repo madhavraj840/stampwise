@@ -137,7 +137,7 @@ ${band()}`);
 
 // pricing
 const {PLAN_INFO,PLAN_CMP,TRIAL_DAYS}=require('../public/plans.js');
-// prices: one USD list in the database (admin → Plan prices), converted to the visitor's currency by /api/plans and filled in by site.js
+// prices: one EUR list in the database (admin → Plan prices), converted to the visitor's currency by /api/plans and filled in by site.js
 page('/pricing',{title:'Pricing | Stampwise',desc:`Simple plans for small shops. Try Growth free for ${TRIAL_DAYS} days, no payment details.`},`
 <section class="hero"><div class="w" style="text-align:center"><h1>Simple plans. Start free.</h1><p class="lead" style="margin:16px auto 0">Try Growth free for ${TRIAL_DAYS} days. No payment details. After the trial, Starter stays free while we are in early access.</p>
 <p class="cur mu sm" style="margin-top:18px">&nbsp;</p>

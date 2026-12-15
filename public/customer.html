@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261211c"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
-<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261211"></script><script src="/cards.js?v=20261210"></script>
+<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261215"></script><script src="/cards.js?v=20261210"></script>
 <script>
 let me,data,rw,note,draft={},rtab='claim';
 const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
@@ -229,16 +229,6 @@ async function deleteMe(){
   try{await api('/api/me','DELETE');store.del('home');store.del('rw');rw=null;store.del('known');me=null;data=null;location.hash='';toast('Your account was deleted');loginView()}catch(e){toast(e.message)}
 }
 /* after an approved stamp: invite a Google review (shown to everyone, at most once a week per shop, never tied to stamps) */
-/* ~1 s of confetti when a stamp lands. One canvas, removed afterwards; skipped when the phone asks for less motion */
-function confetti(){
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches||$('#confetti'))return;
-  const cv=document.createElement('canvas'),g=cv.getContext('2d'),W=cv.width=innerWidth,H=cv.height=innerHeight,C=['#E0A800','#0B6B57','#1B3A9B','#D6336C','#F76707','#7048E8'];
-  cv.id='confetti';document.body.append(cv);
-  const p=Array.from({length:90},()=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*12,vy:-Math.random()*11-4,s:Math.random()*6+5,a:Math.random()*6,va:(Math.random()-.5)*.4,c:C[Math.random()*C.length|0]}));
-  const t0=performance.now();(function f(t){const k=(t-t0)/1000;if(k>1.1)return cv.remove();g.clearRect(0,0,W,H);g.globalAlpha=k<.75?1:Math.max(0,(1.1-k)/.35);
-    for(const o of p){o.vy+=.45;o.x+=o.vx;o.y+=o.vy;o.a+=o.va;g.save();g.translate(o.x,o.y);g.rotate(o.a);g.fillStyle=o.c;g.fillRect(-o.s/2,-o.s/4,o.s,o.s/2);g.restore()}
-    requestAnimationFrame(f)})(t0);
-}
 function afterApproved(shopId){
   confetti();
   setTimeout(()=>{const c=data?.cards.find(x=>x.shop_id==shopId),k='rv'+shopId,t=store.get(k);if(!c?.review_url||c.visits<2||(t&&Date.now()-t<6048e5))return;store.set(k,Date.now());

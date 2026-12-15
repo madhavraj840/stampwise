@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise · Shop</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261211c"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div>
-<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261211"></script><script src="/cards.js?v=20261211"></script><script src="/plans.js?v=20261211"></script>
+<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261215"></script><script src="/cards.js?v=20261211"></script><script src="/plans.js?v=20261211"></script>
 <script>
 const PATH=location.pathname.replace(/\/+$/,'')||'/shop',STAFFP=PATH==='/staff';
 let D=null,tab=PATH==='/counter'?'approvals':'overview',viewTab='',stab='qr',cq='',cf='all',cs='recent',d1='',d2='',cshow=100,wq='',wshow=100,range='7';
@@ -595,7 +595,7 @@ async function loadNt(){try{NTD=await api('/api/shop/notify');}catch(e){return $
 async function sendNt(){const n=NTD?.reach?.[NT.a]??0;
   if(!await ask('Send this message?',`It goes to ${n} customer${n===1?'':'s'} now. It cannot be taken back.`,'Send'))return;
   try{const r=await api('/api/shop/notify','POST',{title:NT.t,body:NT.b,audience:NT.a});toast(`Sent to ${r.reached} phone${r.reached===1?'':'s'}`);NT={a:NT.a,t:'',b:''};paint(true)}catch(e){toast(e.message)}}
-/* ---------- plan & billing. Billing is not switched on yet: upgrading is an email to support, then we set the plan from admin ---------- */
+/* ---------- plan & billing. With Paddle on for this shop (me.paddle) the buttons open Paddle's checkout; otherwise upgrading is an email to support ---------- */
 let PRICES=null;
 const daysLeft=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5));
 const planName=k=>PLAN_INFO.find(p=>p.key===k)?.name||k;
@@ -609,8 +609,19 @@ function planView(){const m=D.me,paid=m.paid_until&&new Date(m.paid_until)>Date.
   return `<div class="rule plannow">${ic(paid?'verified':inTrial(m)?'hourglass':'loyalty',28)}<p>${now}</p></div>
   <div class="plans2">${PLAN_INFO.map(p=>`<div class="plan2${p.key===m.eff?' cur':''}${p.hot?' hot':''}">${p.key===m.eff?'<span class="tag">Your plan now</span>':p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="sm mu">${p.sub}</p>
     ${p.key==='starter'&&!paid?'<div class="pr">Free <small>for now</small></div>':`<div class="pr" data-plan="${p.key}">${planPrice(p.key)}</div>`}<ul>${p.feat.map(f=>`<li>${ic('check',18)}${esc(f)}</li>`).join('')}</ul>
-    ${p.key===m.eff||p.key==='starter'?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
-  <p class="sm mu" style="margin-top:14px">Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, before tax.</p>`}
+    ${p.key===m.eff&&!inTrial(m)||p.key==='starter'?'':m.paddle&&!m.paddle_sub?`<button class="btn${p.hot?'':' line'}" data-busy="Opening…" onclick="buy('${p.key}',this)">${ic('verified',20)}Get ${p.name}</button>`:m.paddle_sub?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
+  ${m.paddle_sub&&m.paddle?`<p style="margin-top:16px"><button class="btn line" data-busy="Opening…" onclick="portal(this)">${ic('receipt',20)}Manage subscription</button></p><p class="sm mu">Cancel, change your card or download invoices. To switch plan, email support@bunkwise.in.</p>`:''}
+  <p class="sm mu" style="margin-top:14px">${m.paddle?'Secure payment by Paddle. Prices per month; tax is added at checkout where it applies. Cancel any time.':'Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, before tax.'}</p>`}
+// Paddle checkout: load Paddle.js once, open the overlay, and confirm the payment with our server when it completes
+let paddleReady;
+const loadPaddle=()=>paddleReady=paddleReady||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.paddle.com/paddle/v2/paddle.js';sc.onerror=()=>{paddleReady=null;no(new Error('Could not load the payment page. Check your connection.'))};
+  sc.onload=()=>{const P=window.Paddle;if(D.me.paddle.env==='sandbox')P.Environment.set('sandbox');
+    P.Initialize({token:D.me.paddle.token,eventCallback:async e=>{if(e.name!=='checkout.completed')return;
+      try{const r=await api('/api/shop/paddle/confirm','POST',{txn:e.data.transaction_id});P.Checkout.close();await sync(true);go('plan');if(!r.pending)confetti();toast(r.pending?'Payment received. Your plan switches on in a minute.':'Plan upgraded! You are on '+planName(r.plan)+' now.')}catch(x){toast(x.message)}}});ok(P)};document.head.append(sc)});
+async function buy(k,b){if(b)b.disabled=true;try{const P=await loadPaddle();
+  P.Checkout.open({items:[{priceId:D.me.paddle.ids[k],quantity:1}],...(D.me.email?{customer:{email:D.me.email}}:{}),customData:{shop_id:String(D.me.id)},settings:{displayMode:'overlay',theme:'light'}})}
+  catch(x){toast(x.message)}finally{if(b)b.disabled=false}}
+async function portal(b){b.disabled=true;try{location.href=(await api('/api/shop/paddle/portal','POST')).url}catch(x){toast(x.message);b.disabled=false}}
 function planPrice(k){const p=PRICES?.prices.find(x=>x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:PRICES.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month + tax</small>`:'&nbsp;'}
 async function loadPlans(){try{PRICES=PRICES||await api('/api/plans?cur='+encodeURIComponent(D.me.currency||''));document.querySelectorAll('.pr[data-plan]').forEach(e=>e.innerHTML=planPrice(e.dataset.plan))}catch{}}
 // once, when the trial has ended: say plainly what changed
@@ -903,6 +914,7 @@ async function boot(){
   try{await sync(true)}catch(e){if(e.status===401||!D){store.del(CACHE);return authView()}return toast('Offline: showing saved data')}
   if(PATH==='/login'||STAFFP)history.replaceState(null,'',D.me.staff?'/counter':'/shop');
   paint(true);live();enableAlerts(true);
+  if(D.me.paddle&&/[?&]_ptxn=/.test(location.search))loadPaddle().catch(x=>toast(x.message)); // Paddle payment link (e.g. "update card" email): Paddle.js opens that checkout itself
 }
 // a reset link opened in a tab that already shows /shop: only the # part changes, so there is no page load
 addEventListener('hashchange',()=>{if(location.hash.startsWith('#reset='))boot()});

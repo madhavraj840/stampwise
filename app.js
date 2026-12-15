@@ -10,8 +10,8 @@ pool.on('error',e=>console.error('db idle client error:',e.message)); // Neon cl
 const app=express();app.locals.pool=pool;
 app.disable('x-powered-by');
 app.set('trust proxy',+(process.env.TRUST_PROXY??1)); // proxies in front of the app; wrong value = limits see the wrong IP
-app.use(express.json({limit:'1mb'}));
-const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://*.tile.openstreetmap.org; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.openstreetmap.org; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+app.use(express.json({limit:'1mb',verify:(req,res,buf)=>{if(req.url.startsWith('/api/paddle/'))req.raw=buf}}));
+const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://*.paddle.com; style-src 'self' 'unsafe-inline' https://*.paddle.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://*.tile.openstreetmap.org https://*.paddle.com; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.paddle.com; frame-src https://www.openstreetmap.org https://*.paddle.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':CSP,'Permissions-Policy':'camera=(self), microphone=(), geolocation=(self)'});
   if(PROD)r.set('Strict-Transport-Security','max-age=31536000');n()});
 
@@ -19,7 +19,7 @@ const q=(s,p)=>pool.query(s,p).then(r=>r.rows), one=async(s,p)=>(await q(s,p))[0
 const err=(status,message,code)=>Object.assign(new Error(message),{status,code});
 const h=fn=>(req,res,next)=>fn(req,res,next).catch(next);
 const sha=t=>crypto.createHash('sha256').update(t).digest('hex');
-const {COUNTRIES,normPhone}=require('./public/countries.js'); // normPhone(text, shop country) → '+<code><number>' or null
+const {COUNTRIES,normPhone}=require('./public/countries.js');const {roundUp}=require('./public/plans.js'); // normPhone(text, shop country) → '+<code><number>' or null
 // "today" in the shop's own time zone. sh = the SQL parameter holding the shop id (written here, never user input)
 const TZ=sh=>`(select timezone from shops where id=${sh})`,DAY=sh=>`(now() at time zone ${TZ(sh)})::date`,
   TODAY=sh=>`(date_trunc('day',now() at time zone ${TZ(sh)}) at time zone ${TZ(sh)})`;
@@ -437,18 +437,48 @@ const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
 const PLANS={starter:{staff:1,msgs:0},growth:{staff:5,msgs:2},premium:{staff:15,msgs:4}},RANK=Object.keys(PLANS);
 const planOf=s=>{const now=Date.now();return RANK[Math.max(0,new Date(s.trial_ends)>now?1:0,s.paid_until&&new Date(s.paid_until)>now?RANK.indexOf(s.plan):0)]};
 const limitsOf=async id=>{const s=await one('select plan,trial_ends,paid_until from shops where id=$1',[id]);return{plan:planOf(s),...PLANS[planOf(s)]}};
-/* prices: one USD list (admin → Plan prices), shown in the visitor's currency, before tax.
-   ponytail: rates from open.er-api.com once a day per server instance; USD if they can't be fetched. Paddle checkout must charge the same rounded amounts */
-let priceCache,rates={t:0,r:{USD:1}};
-const prices=async()=>{if(!priceCache||Date.now()-priceCache.t>3e5)priceCache={t:Date.now(),rows:await q("select plan,monthly from plan_prices where currency='USD' order by monthly")};return priceCache.rows};
+/* prices: one EUR list (admin → Plan prices), shown in the visitor's currency, before tax.
+   ponytail: rates from open.er-api.com once a day per server instance; EUR if they can't be fetched. Paddle checkout must charge the same rounded amounts */
+let priceCache,rates={t:0,r:{EUR:1}};
+const prices=async()=>{if(!priceCache||Date.now()-priceCache.t>3e5)priceCache={t:Date.now(),rows:await q("select plan,monthly from plan_prices where currency='EUR' order by monthly")};return priceCache.rows};
 const getRates=async()=>{if(Date.now()-rates.t>864e5){rates.t=Date.now()-864e5+6e5; // on failure, try again in 10 minutes
-  const j=await fetch('https://open.er-api.com/v6/latest/USD',{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>null);if(j?.result==='success')rates={t:Date.now(),r:j.rates}}return rates.r};
-// round up to a round number: 1 significant digit (2768 → 3000), 2 when it starts with 1 (110.2 → 120)
-const roundUp=x=>{const p=10**Math.floor(Math.log10(x)),s=x/p<2?p/10:p;return Math.max(1,Math.ceil(x/s-1e-9)*s)};
+  const j=await fetch('https://open.er-api.com/v6/latest/EUR',{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>null);if(j?.result==='success')rates={t:Date.now(),r:j.rates}}return rates.r};
 const CUR_OF=Object.fromEntries(COUNTRIES.map(c=>[c.cc,c.cur]));
-app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
-  res.set('Cache-Control','private, max-age=300').json({currency:cur,prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
-const ME='id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at';
+/* ---- Paddle billing. Off until PADDLE_API_KEY + PADDLE_CLIENT_TOKEN are set and paddle-prices.json has prices for PADDLE_ENV.
+   In sandbox only the shops in PADDLE_TEST_SHOPS (shop emails, comma separated) see the checkout, so real shops can't pay with test cards.
+   A shop's plan comes from its Paddle subscription: confirmed straight after checkout, then kept in step by the webhook ---- */
+const PENV=process.env.PADDLE_ENV==='live'?'live':'sandbox',PKEY=process.env.PADDLE_API_KEY,PTOKEN=process.env.PADDLE_CLIENT_TOKEN;
+const PADDLE=PKEY&&PTOKEN?(()=>{try{return require('./paddle-prices.json')[PENV]||null}catch{return null}})():null;
+const PAPI=PENV==='live'?'https://api.paddle.com':'https://sandbox-api.paddle.com';
+const paddle=async(p,body)=>{const r=await fetch(PAPI+p,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+PKEY,'Content-Type':'application/json'},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+  const j=await r.json().catch(()=>({}));if(!r.ok){console.error('paddle',p,r.status,JSON.stringify(j.error||{}));throw err(502,'Payments are not available right now. Please try again in a minute.')}return j.data};
+const paddleFor=s=>PADDLE&&(PENV==='live'||(process.env.PADDLE_TEST_SHOPS||'').toLowerCase().split(',').map(x=>x.trim()).includes((s.email||'').toLowerCase()))
+  ?{env:PENV,token:PTOKEN,ids:PADDLE.ids}:null;
+// read the subscription from Paddle (never trust the event body's order) and set the shop's plan and paid_until from it
+async function syncSub(subId,shopId){const sub=await paddle('/subscriptions/'+encodeURIComponent(subId));
+  const plan=Object.keys(PADDLE.ids).find(k=>PADDLE.ids[k]===sub.items?.[0]?.price?.id);if(!plan)return console.error('paddle: unknown price on',subId);
+  const live=['active','trialing','past_due'].includes(sub.status)&&sub.current_billing_period;
+  const id=shopId||(await one('select id from shops where paddle_sub=$1',[sub.id]))?.id||+sub.custom_data?.shop_id;if(!id)return console.error('paddle: no shop for',subId);
+  await q(`update shops set paddle_sub=$2,paddle_customer=$3,plan=$4,paid_until=case when $5::timestamptz is null then least(paid_until,now()) else $5 end where id=$1`,
+    [id,sub.id,sub.customer_id,plan,live?sub.current_billing_period.ends_at:null]);return plan}
+// straight after checkout: the browser sends the transaction id; Paddle says which shop and subscription it is
+app.post('/api/shop/paddle/confirm',S,h(async(req,res)=>{if(!PADDLE)throw err(404,'Not found');
+  const t=await paddle('/transactions/'+encodeURIComponent(String(req.body.txn||'').slice(0,64)));
+  if(String(t.custom_data?.shop_id)!==String(req.uid))throw err(403,'That payment is for another shop');
+  if(!t.subscription_id)return res.json({ok:true,pending:true}); // the webhook finishes it
+  res.json({ok:true,plan:await syncSub(t.subscription_id,req.uid)})}));
+// Paddle's customer portal: cancel, change card, invoices
+app.post('/api/shop/paddle/portal',S,h(async(req,res)=>{const s=await one('select paddle_customer,paddle_sub from shops where id=$1',[req.uid]);
+  if(!PADDLE||!s.paddle_customer)throw err(404,'No subscription yet');
+  const p=await paddle(`/customers/${s.paddle_customer}/portal-sessions`,{subscription_ids:s.paddle_sub?[s.paddle_sub]:[]});res.json({url:p.urls.general.overview})}));
+// webhook (Paddle → Notifications → destination https://<site>/api/paddle/webhook, subscription events). Signature: HMAC-SHA256 of "ts:body"
+app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_WEBHOOK_SECRET;if(!PADDLE||!sec||!req.raw)throw err(404,'Not found');
+  const sig=Object.fromEntries(String(req.get('paddle-signature')||'').split(';').map(x=>x.split('='))),mac=crypto.createHmac('sha256',sec).update(sig.ts+':'+req.raw).digest('hex');
+  if(!sig.h1||sig.h1.length!==mac.length||!crypto.timingSafeEqual(Buffer.from(sig.h1),Buffer.from(mac))||Math.abs(Date.now()/1e3-sig.ts)>300)throw err(401,'Bad signature');
+  const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
+app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'EUR';
+  res.set('Cache-Control','private, max-age=300').json({currency:cur,prices:(await prices()).map(p=>({plan:p.plan,eur:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='EUR'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
+const ME='id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',SC,h(async(req,res)=>{
@@ -472,7 +502,7 @@ app.get('/api/shop/sync',SC,h(async(req,res)=>{
     !full?null:req.staff?q('select id,name from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,
       (select coalesce(sum(n),0) from stamp_requests r where r.decided_by=st.id and r.status='approved' and r.decided_at>now()-interval '30 days')::int stamps30
       from shop_staff st where st.shop_id=$1 order by st.id`,[id])]);
-  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
+  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;me.paddle=paddleFor(me);if(req.staff)me.staff=staff[0];else me.staff_list=staff}
   const last=(a,c)=>a.length?new Date(a[a.length-1].u).toISOString()+'|'+a[a.length-1].id:c||null;
   res.set('Cache-Control','private, no-cache').json({me,rewards,tiers,pending,cards,claims,c:last(cards,req.query.c),l:last(claims,req.query.l),more:cards.length===L||claims.length===L});
 }));

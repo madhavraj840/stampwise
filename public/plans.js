@@ -7,4 +7,6 @@ const PLAN_INFO=[
 const PLAN_CMP=[['Loyalty cards','1','1','1'],['Customers','Unlimited','Unlimited','Unlimited'],['All 7 card types','Yes','Yes','Yes'],['Counter, posters, referrals','Yes','Yes','Yes'],
   ['Google Wallet pass','Yes','Yes','Yes'],['Staff logins','1','5','15'],['Notifications a week','No','2','4'],['Priority support','No','No','Yes']];
 const TRIAL_DAYS=7;
-if(typeof module!=='undefined')module.exports={PLAN_INFO,PLAN_CMP,TRIAL_DAYS};
+// a converted price rounded up to a round number: 1 significant digit (2768 → 3000), 2 when it starts with 1 (110.2 → 120)
+const roundUp=x=>{const p=10**(Math.floor(Math.log10(x))-1);return Math.max(1,Math.ceil(x/p-1e-9)*p)}; // round up to 2 significant digits: 21.3→22, 2512→2600
+if(typeof module!=='undefined')module.exports={PLAN_INFO,PLAN_CMP,TRIAL_DAYS,roundUp};

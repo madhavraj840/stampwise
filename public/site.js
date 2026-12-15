@@ -20,7 +20,7 @@ $$('.types').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest(
 // pricing: one price list, converted by the server into the visitor's currency (from their country)
 const cur=$('.cur');if(cur)fetch('/api/plans').then(r=>r.json()).then(({currency,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0});
   prices.forEach(p=>{const e=$(`.pr[data-plan="${p.plan}"]`);if(e)e.innerHTML=f.format(p.monthly)+' <small>/ month</small>'});
-  cur.textContent='Prices in '+currency+(currency==='USD'?'':' (US$'+prices.map(p=>p.usd).join(' / ')+')')}).catch(()=>{});
+  cur.textContent='Prices in '+currency+(currency==='EUR'?'':' (€'+prices.map(p=>p.eur).join(' / ')+')')}).catch(()=>{});
 // help search: filter questions as you type
 const q=$('#hq');if(q)q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();
   $$('.hgroup details').forEach(d=>{const ok=!v||d.textContent.toLowerCase().includes(v);d.hidden=!ok;if(v&&ok)d.open=true});
