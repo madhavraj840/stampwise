@@ -26,3 +26,11 @@ Tell the user what failed. `pg_dump` must be version 18 to match the database.
 To restore: `pg_restore --clean --if-exists -d "<database url>" backups/<file>.dump` (only when the user asks for it, and take a fresh backup first).
 
 `backups/` is gitignored: dumps contain customers' phone numbers. Never commit, upload or share them.
+
+## Generated files: edit the source, never the output
+
+`node site/build.js` rewrites these files on every run, so a hand edit is lost at the next build:
+- every public page under `public/` that `site/build.js` makes (`index.html`, `pricing.html`, `terms.html`, `blog/*`, `for/*`, `features/*`, `card-types/*`, …): edit the words in `site/build.js`.
+- `public/site.css`: edit `site/site.css`.
+
+`public/site.js` is NOT generated: edit it directly. After any site change, run `node site/build.js` and check `git diff` shows only what you meant to change.
