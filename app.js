@@ -872,6 +872,25 @@ app.post('/api/shop/email/verify',S,h(async(req,res)=>{
   try{await q('update shops set email=$2 where id=$1',[req.uid,r.email])}catch(e){if(e.code==='23505')throw err(409,'This email is already registered');throw e}
   res.json({ok:true});
 }));
+// delete the shop: a code goes to the login email; entering it erases the shop and everything it holds (cards, staff, history).
+// Customers keep their own accounts. A Paddle subscription that still renews must be cancelled first: we never touch it from here
+const renewing=async s=>{if(!PADDLE||!s.paddle_sub)return false;const sub=await paddle('/subscriptions/'+encodeURIComponent(s.paddle_sub));
+  return ['active','trialing','past_due'].includes(sub.status)&&sub.scheduled_change?.action!=='cancel'};
+const RENEWING='Cancel your subscription first (Plan → Manage subscription). You can delete your account once it is cancelled.';
+app.post('/api/shop/delete',S,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
+  const s=await one('select id,name,email,paddle_sub from shops where id=$1',[req.uid]);if(await renewing(s))throw err(409,RENEWING);
+  res.json(await sendCode('shop_delete',s.id,s.email,{subjectLine:`Confirm deleting your ${BRAND} account`,
+    body:c=>`Your code to delete the ${BRAND} account for ${s.name} is ${c}\n\nThis permanently deletes your card, customer list, rewards, staff logins and history. It works for 15 minutes.\n\nIf you did not ask for this, do not share the code, and change your password.`}));
+}));
+app.post('/api/shop/delete/confirm',S,h(async(req,res)=>{
+  const r=await useCode(req.body.ticket,req.body.code,'shop_delete');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
+  const s=await one('select id,name,email,paddle_sub from shops where id=$1',[req.uid]);if(!s)throw err(404,'Account not found');if(await renewing(s))throw err(409,RENEWING);
+  await q('delete from shops where id=$1',[s.id]); // every shop table cascades
+  await q(`delete from email_codes where subject_id=$1 and purpose like 'shop%'`,[s.id]);
+  clear(res,'shop');clear(res,'staff');
+  await sendMail(s.email,`Your ${BRAND} account is deleted`,`The ${BRAND} account for ${s.name} and all its data have been deleted. Copies in our backups are removed within 90 days.\n\nThank you for using ${BRAND}.`).catch(e=>console.error('delete mail',e.message));
+  res.json({ok:true});
+}));
 app.post('/api/shop/logout-all',S,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
 /* ---- notifications composer: who can be reached, and sending (owner only). 2 a week, never at night (shop's time 9:00 to 21:00) ---- */
 const AUD={all:'true',active:"k.last_visit>now()-interval '30 days'",lapsed:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",

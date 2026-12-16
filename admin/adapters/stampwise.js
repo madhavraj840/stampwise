@@ -109,7 +109,7 @@ const customers={
     erase:{label:'Delete (erase personal data)',role:'owner',danger:1,reason:1,confirm:'DELETE',
       run:async(q,id)=>need(await q(`with a as(update cards set removed_at=now(),updated_at=now() where customer_id=$1),
         b as(update stamp_requests set status='declined',decided_at=now() where customer_id=$1 and status='pending')
-        update customers set status='deleted',phone=null,name='Deleted customer',token_ver=token_ver+1 where id=$1 and status<>'deleted' returning id`,[id]))},
+        update customers set status='deleted',phone=null,email=null,birthday=null,marketing_ok=false,name='Deleted customer',token_ver=token_ver+1 where id=$1 and status<>'deleted' returning id`,[id]))},
   }};
 
 // plan prices per country group (IN = India, INTL = everyone else). A change shows on the pricing page and in every shop within 5 minutes
