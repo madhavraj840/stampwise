@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Create your loyalty card · Stampwise</title><meta name="description" content="Design your shop's loyalty card in two minutes. Stamp cards, points, prepaid, memberships, visit packs and coupons.">
-<meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217a">
+<meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217b">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
 body{background:var(--bg)}
@@ -65,8 +65,8 @@ function step5(){const cc=S.cc||'IN';return head('Create your account','Your car
   <label class="lbl" for="e">Email</label><input id="e" type="email" autocomplete="username" value="${esc(S.email||'')}" oninput="S.email=this.value">
   <label class="lbl" for="pw">Password (at least 8 characters)</label><input id="pw" type="password" autocomplete="new-password" oninput="S.pw=this.value" onkeydown="if(event.key==='Enter')go(1)">
   <label class="chk"><input type="checkbox" onchange="$('#pw').type=this.checked?'text':'password'"> Show password</label>
-  <label class="chk" style="align-items:flex-start"><input type="checkbox" id="ag" style="margin-top:3px" ${S.ag?'checked':''} onchange="S.ag=this.checked"> <span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, and I have read the <a href="/privacy" target="_blank">Privacy Policy</a>. I can accept them for my business.</span></label>
-  <p class="sm mu">We will email you a code to confirm.</p>`+nav('Create my card','Creating…')}
+  
+  <p class="sm mu">By selecting <b>Create my card</b>, you agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, confirm you have read the <a href="/privacy" target="_blank">Privacy Policy</a>, and confirm you can accept them for your business. We will email you a code to confirm.</p>`+nav('Create my card','Creating…')}
 function go(d){
   if(d>0&&S.step===1&&S.name.trim().length<2){toast('Enter your shop name');return $('#n').focus()}
   if(d>0&&S.step===3&&S.type==='stamp'&&S.reward.trim().length<2){toast('Describe the reward');return $('#rw').focus()}
@@ -75,7 +75,6 @@ function go(d){
 async function signup(){const cc=S.cc||'IN',g={...S.cfg};
   if(S.type==='points'&&g.rw0)g.rewards=[{title:g.rw0,cost:+g.rc0||100}];
   const cred={email:S.email||'',password:S.pw||''};if(cred.password.length<8){toast('Password must be at least 8 characters');return $('#pw').focus()}
-  if(!S.ag){toast('Please tick the box to agree to the Terms and Data Processing Agreement');return $('#ag').focus()}
   $('#nx').disabled=true;
   try{const r=await api('/api/shop/signup','POST',{...cred,name:S.name.trim(),country:cc,currency:curOf(cc),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,agree:true,
       card:{type:S.type,cfg:g,color:S.color,icon:S.icon,reward:S.reward,stamps:S.stamps}});

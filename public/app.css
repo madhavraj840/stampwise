@@ -194,7 +194,7 @@ details.cu .more{padding:8px 0 20px;display:grid;grid-template-columns:repeat(4,
 .b-emerald{background:linear-gradient(135deg,#D9F7E8,#3BB37A)}
 .pcard.mini .tierbadge{margin-top:6px}
 /* ---- bills, levels, card design, templates (shop dashboard) ---- */
-input.bill{width:150px;min-height:40px;margin:0;padding:7px 12px;font-size:15px}
+input.bill{width:150px;min-height:40px;margin:0;padding:7px 12px;font-size:16px}.check a{display:inline-flex;align-items:center;min-height:44px}
 .tagx{border:0;background:none;padding:0 0 0 4px;margin:0;cursor:pointer;display:inline-flex;color:inherit;opacity:.7}.tagx:hover{opacity:1}
 .badgepick{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 16px}
 .badgepick .tierbadge{margin:0;border:0;cursor:pointer;padding:6px 12px;font-size:12px}

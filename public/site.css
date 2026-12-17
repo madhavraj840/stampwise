@@ -13,7 +13,8 @@ p{max-width:62ch}a{color:inherit}img,svg{max-width:100%}
 .ic{flex:none;vertical-align:middle}
 
 /* header */
-.hdr{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid transparent}
+/* blur sits on ::before: backdrop-filter on .hdr itself would trap the fixed mobile menu panel inside the 68px header */
+.hdr{position:sticky;top:0;z-index:20;border-bottom:1px solid transparent}.hdr::before{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .hdr.sc{border-color:var(--line)}
 .hdr .w{display:flex;align-items:center;gap:26px;height:68px}
 .logo{display:flex;align-items:center;gap:9px;font:700 22px var(--font-d);letter-spacing:-.03em;text-decoration:none;color:var(--ink)}

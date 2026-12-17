@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217a"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
 <script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261215"></script><script src="/cards.js?v=20261210"></script>
 <script>
@@ -19,12 +19,12 @@ const mast=(t,side)=>`<header class="bar-top"><span class="word">${BRAND}</span>
 const backBar=(label,title)=>`<header class="bar-top"><a class="back" href="#home" aria-label="Back to ${esc(label)}">${ic('arrow-left',22)}<span>${esc(label)}</span></a><span class="t" style="text-align:center">${esc(title||'')}</span><span class="side" style="min-width:90px"></span></header>`;
 
 /* ---------- join / sign in ----------
-   New customer: name + email and/or mobile (any country) + optional birthday + terms (required) + offers (optional).
+   New customer: name + email and/or mobile (any country) + optional birthday + terms notice (accepted by tapping Get my card). Offers are opt-in later (notifications prompt or Profile).
    Already a customer: the email or mobile they joined with. An email or number that already has a card is proved
    with a 6-digit code sent to that card's email (so nobody can open someone else's card by typing their email). */
 let geo;
 const phoneRow=(v='')=>`<div style="display:flex;gap:8px"><select id="cc" aria-label="Country code" style="width:40%;flex:none">${countryOpts(draft.cc,1)}</select><input id="ph" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="Mobile number" value="${esc(v)}"></div>`;
-function keep(){for(const k of['nm','em','ph','bd','cc'])if($('#'+k))draft[k]=$('#'+k).value;for(const k of['tc','mk'])if($('#'+k))draft[k]=$('#'+k).checked}
+function keep(){for(const k of['nm','em','ph','bd','cc'])if($('#'+k))draft[k]=$('#'+k).value;}
 async function loginView(step){
   $('#nav').classList.add('hide');
   let shop=null;if(slug)try{shop=await api('/api/shop-public/'+slug)}catch(e){return app.innerHTML=`${mast()}<div class="auth"><h1>This QR code is not valid</h1><p class="mu">${esc(e.message)}. Ask the shop for a fresh QR code.</p></div>`}
@@ -47,8 +47,7 @@ async function loginView(step){
       <label class="lbl" for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com" value="${esc(draft.em||'')}">
       <label class="lbl" for="ph">Mobile number</label>${phoneRow(draft.ph)}<p class="field-help" style="margin-top:-8px">Give your email, your mobile number, or both. With an email you can open your card on any phone.</p>
       <label class="lbl" for="bd">Birthday (optional)</label><input id="bd" type="date" min="${yr(110)}" max="${yr(5)}" value="${esc(draft.bd||'')}">
-      <label class="chk"><input type="checkbox" id="tc" ${draft.tc?'checked':''}><span>I agree to the <a href="/terms" target="_blank" style="text-decoration:underline">terms</a> and <a href="/privacy" target="_blank" style="text-decoration:underline">privacy policy</a></span></label>
-      <label class="chk"><input type="checkbox" id="mk" ${draft.mk?'checked':''}><span>Send me offers from the shops I join (optional, you can stop any time)</span></label>
+      <p class="sm mu" style="margin:4px 0 14px">By selecting <b>Get my card</b>, you agree to the <a href="/terms" target="_blank" style="text-decoration:underline">terms</a> and <a href="/privacy" target="_blank" style="text-decoration:underline">privacy policy</a>.</p>
       <button class="btn big full" id="go" data-busy="Getting your card…">Get my card</button>`
     :`<p class="mu" style="margin:0 0 14px">Use the email or mobile number you joined with.</p><div class="chips"><button class="chip ${draft.how==='email'?'on':''}" id="hem">Email</button><button class="chip ${draft.how==='phone'?'on':''}" id="hph">Mobile number</button></div>
       ${draft.how==='email'?`<label class="lbl" for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="200" value="${esc(draft.em||'')}">`:`<label class="lbl" for="ph">Mobile number</label>${phoneRow(draft.ph)}`}
@@ -63,10 +62,9 @@ async function send(again){
   if(raw&&!phone)return toast('Check your mobile number and country');
   if(!email&&!phone)return toast(nw?'Enter your email or mobile number':draft.how==='email'?'Enter your email':'Enter your mobile number');
   if(nw&&(draft.nm||'').trim().length<2)return toast('Add your name');
-  if(nw&&!draft.tc)return toast('Please accept the terms and privacy policy');
   const bd=$('#bd');if(nw&&bd&&(bd.validity.badInput||draft.bd&&(draft.bd<bd.min||draft.bd>bd.max)))return toast('Enter a valid birthday, or leave it empty');
   const b=$('#go')||$('#again');if(b)b.disabled=true;
-  try{const r=await api('/api/auth/login','POST',nw?{join:true,name:draft.nm,email,phone,birthday:draft.bd||null,terms:true,marketing:!!draft.mk}:{email,phone});
+  try{const r=await api('/api/auth/login','POST',nw?{join:true,name:draft.nm,email,phone,birthday:draft.bd||null,terms:true,marketing:false}:{email,phone});
     if(r.ticket){draft.ticket=r.ticket;draft.sent_to=r.sent_to;if(again)toast('New code sent');return loginView('code')}done()}
   catch(x){toast(x.message);if(b)b.disabled=false;if(x.code==='NOT_FOUND'){draft.mode='new';loginView()}}
 }
