@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise · Shop</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><script src="/theme.js?v=20261217p"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise · Shop</title><meta name="theme-color" content="#FFFFFF"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261217s"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div>
-<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261215"></script><script src="/cards.js?v=20261211"></script><script src="/plans.js?v=20261211"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261211"></script><script src="/plans.js?v=20261211"></script>
 <script>
 const PATH=location.pathname.replace(/\/+$/,'')||'/shop',STAFFP=PATH==='/staff';
 let D=null,tab=PATH==='/counter'?'approvals':'overview',viewTab='',stab='qr',cq='',cf='all',cs='recent',d1='',d2='',cshow=100,wq='',wshow=100,range='7';
 const app=$('#app'),TABS=[['overview','Overview','layout-dashboard'],['approvals','Counter','inbox'],['customers','Customers','users'],['notify','Notifications','campaign'],['rewards','Rewards','gift'],['preview','Card preview','eye'],['levels','Customer levels','star'],['winners','Winners','trophy'],['posters','Posters','printer'],['referrals','Referrals','user-plus'],['plan','Plan & billing','verified'],['settings','Settings','settings']];
 // the heading of each page (Overview has its own)
 const HEAD={plan:['Plan & billing','What your plan includes, and how to change it.'],notify:['Notifications','Send news or an offer to customers who turned on notifications.'],approvals:['Counter','Stamp customers by phone number or by their card QR, approve scans, and hand out rewards.'],customers:['Customers','Everyone who has your card.'],rewards:['Rewards','What customers get, and at which stamp.'],preview:['Card preview','Your card exactly as customers see it.'],levels:['Customer levels','Better rewards for your best customers.'],winners:['Winners','Rewards waiting to be given.'],posters:['Posters','Ready-made posters with your QR, for the wall, the counter or your Instagram story.'],referrals:['Referrals','Turn your customers into your marketing: they invite friends, and you thank them with bonus stamps when the friend visits.'],settings:['Settings','']};
-const bar=r=>`<header class="bar-top"><span class="word">${BRAND}</span><span class="t"></span><span class="side">${r||'Shop dashboard'}</span></header>`;
+const bar=r=>`<header class="bar-top">${LOGO}<span class="t"></span><span class="side">${r||'Shop dashboard'}</span>${TT}</header>`;
 const TPL=[['Thank you','Hi {name}, thanks for visiting {shop}! You now have {stamps}/{size} stamps. See you soon.'],['Reward ready','Hi {name}, you have a reward waiting at {shop}. Show your card to claim it.'],['Card ready','Hi {name}, your {shop} loyalty card is ready. Open {app} and log in with this number to see it.'],['We miss you','Hi {name}, we miss you at {shop}! Visit us soon to keep collecting stamps.']];
 const tpls=()=>D.me.wa_templates||TPL.map(([name,text])=>({name,text})); // the shop's own, or the built-in ones
 const cash=n=>money(n,D?.me?.currency),sym=()=>curSym(D?.me?.currency);
@@ -27,11 +27,11 @@ async function authView(mode='login'){
   const su=mode==='signup';D=null;viewTab='';stopLive();document.body.classList.remove('shopbg');
   if(su&&geo===undefined)geo=(await api('/api/geo').catch(()=>({}))).country||'';
   const cc=COUNTRIES.some(c=>c.cc===geo)?geo:'IN';
-  app.innerHTML=`${bar()}<main class="auth"><span class="lbl">${su?'Free during early access':STAFFP?'For shop staff':'Welcome back'}</span><h1>${su?'Create your shop account':STAFFP?'Staff login':'Shop login'}</h1>${STAFFP&&!su?'<p class="mu" style="margin-top:10px">Use the email and password the shop owner gave you.</p>':''}
+  app.innerHTML=`${bar()}<main class="auth"><span class="lbl">${su?`Free for ${TRIAL_DAYS} days`:STAFFP?'For shop staff':'Welcome back'}</span><h1>${su?'Create your shop account':STAFFP?'Staff login':'Shop login'}</h1>${STAFFP&&!su?'<p class="mu" style="margin-top:10px">Use the email and password the shop owner gave you.</p>':''}
   <div style="margin-top:26px">${su?`<label class="lbl">Shop name</label><input id="n" maxlength="80" autocomplete="organization">
     <label class="lbl">Country</label><select id="cc">${countryOpts(cc)}</select>
     <label class="lbl">Shop phone (optional)</label><input id="ph" inputmode="tel" autocomplete="tel">`:''}
-  <label class="lbl">Email</label><input id="e" type="email" autocomplete="username"><label class="lbl">Password${su?' (min 8 characters)':''}</label><input id="pw" type="password" autocomplete="${su?'new':'current'}-password">
+  <label class="lbl">Email</label><input id="e" type="email" autocomplete="username"><label class="lbl">Password${su?' (min 8 characters)':''}</label><input id="pw" type="password" autocomplete="${su?'new':'current'}-password"${su?' data-pwm':''}>
   ${su?'<label class="lbl">Confirm password</label><input id="pw2" type="password" autocomplete="new-password">':''}
   <label class="chk"><input type="checkbox" id="showpw"> Show password</label>
   ${su?'<p class="sm mu" style="margin:0 0 14px">By selecting <b>Create account</b>, you agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, confirm you have read the <a href="/privacy" target="_blank">Privacy Policy</a>, and confirm you can accept them for your business. We will email you a code to confirm your email.</p>':''}
@@ -52,15 +52,9 @@ async function authView(mode='login'){
 }
 /* ---------- confirm the email: 6-digit code. "Send a new code" logs in again, which sends a fresh one ---------- */
 function codeView(t,cred){
-  app.innerHTML=`${bar()}<main class="auth"><span class="lbl">Confirm your email</span><h1>Check your email</h1>
-  <p class="mu" style="margin:12px 0 22px">Enter the 6-digit code we sent to <b>${esc(t.sent_to)}</b>. It works for 15 minutes. No email? Check your spam folder.</p>
-  <label class="lbl" for="code">Code</label>${codeBox()}<button class="btn big full" id="ok" data-busy="Checking code…">Confirm and open my dashboard</button>
-  <p style="text-align:center;margin-top:14px"><a href="#" id="again" class="sm" style="display:inline-block;padding:10px;text-decoration:underline">Send a new code</a></p>
-  <p style="text-align:center"><a href="#" id="cb" class="sm mu" style="display:inline-block;padding:10px">Back to login</a></p></main>`;
-  $('#code').focus();$('#cb').onclick=ev=>{ev.preventDefault();authView()};
-  $('#again').onclick=async ev=>{ev.preventDefault();try{const r=await api('/api/shop/login','POST',cred);toast('New code sent');codeView(r,cred)}catch(x){toast(x.message)}};
-  const ok=async()=>{$('#ok').disabled=true;try{await api('/api/shop/verify','POST',{ticket:t.ticket,code:$('#code').value});boot()}catch(x){toast(x.message);$('#ok').disabled=false}};
-  $('#ok').onclick=ok;$('#code').addEventListener('keydown',ev=>{if(ev.key==='Enter')ok()});
+  app.innerHTML=`${bar()}<main class="auth" id="ib"></main>`;
+  inboxView($('#ib'),{t,go:'Confirm and open my dashboard',verify:async code=>{await api('/api/shop/verify','POST',{ticket:t.ticket,code});boot()},
+    resend:()=>api('/api/shop/login','POST',cred),change:()=>authView('signup')});
 }
 /* ---------- forgot password: we email a link (valid 30 minutes, once). The link opens /shop#reset=<ticket>.<secret> ---------- */
 function forgotView(em=''){
@@ -78,7 +72,7 @@ function forgotView(em=''){
 function resetView(link){
   const[ticket,code]=link.split('.');
   app.innerHTML=`${bar()}<main class="auth"><span class="lbl">Password reset</span><h1>Choose a new password</h1><p class="mu" style="margin:12px 0 22px">Your other devices will be signed out.</p>
-  <label class="lbl">New password (min 8 characters)</label><input id="rp" type="password" autocomplete="new-password"><label class="lbl">Confirm new password</label><input id="rp2" type="password" autocomplete="new-password">
+  <label class="lbl">New password (min 8 characters)</label><input id="rp" type="password" autocomplete="new-password" data-pwm><label class="lbl">Confirm new password</label><input id="rp2" type="password" autocomplete="new-password">
   <label class="chk"><input type="checkbox" id="rshow"> Show password</label><button class="btn big full" id="rgo" data-busy="Saving…">Save new password</button></main>`;
   $('#rshow').onchange=ev=>['rp','rp2'].forEach(k=>$('#'+k).type=ev.target.checked?'text':'password');
   $('#rgo').onclick=async()=>{if($('#rp').value!==$('#rp2').value)return toast('The two passwords do not match');$('#rgo').disabled=true;
@@ -143,7 +137,7 @@ async function enableAlerts(quiet){
 
 /* ---------- shell ---------- */
 function mount(){document.body.classList.add('shopbg');
-  app.innerHTML=`<div class="shell"><aside class="sbar"><span class="word">${BRAND}</span><div class="shopbox"><span class="av" id="hlogo"></span><div><b id="hname"></b><span id="hsub"></span></div></div>
+  app.innerHTML=`<div class="shell"><aside class="sbar"><div class="sb-top">${LOGO}${TT}</div><div class="shopbox"><span class="av" id="hlogo"></span><div><b id="hname"></b><span id="hsub"></span></div></div>
     <button class="cta" onclick="go('approvals')">${ic('scan',24)}<span>Open counter<small>Stamp &amp; redeem</small></span>${ic('arrow-up-right',18)}</button>
     <nav id="tabs" aria-label="Dashboard"></nav><button class="out" onclick="signOut()">${ic('logout',18)}<span>Log out</span></button></aside>
   <main class="pane"><div id="banner"></div><div id="view"></div></main></div><div id="float"></div><nav class="bnav" id="bnav" aria-label="Main"></nav>`;viewTab='';
@@ -151,17 +145,19 @@ function mount(){document.body.classList.add('shopbg');
 function paint(force){
   if(!D?.me)return;if(!$('#view'))mount();const m=D.me;trialEnded();
   // staff logins see only the counter and the rewards to give
-  const tabs=m.staff?TABS.filter(([k])=>k==='approvals'||k==='winners'):TABS;if(!tabs.some(([k])=>k===tab))tab='approvals';
+  // locked (trial over, not paid): only Plan & billing and the account settings
+  const tabs=m.locked?(m.staff?[]:TABS.filter(([k])=>k==='plan'||k==='settings')):m.staff?TABS.filter(([k])=>k==='approvals'||k==='winners'):TABS;
+  if(m.locked){if(tab!=='settings')tab='plan';stab='account'}else if(!tabs.some(([k])=>k===tab))tab='approvals';document.body.classList.toggle('locked',!!m.locked);
   const n=D.pending.length;document.title=(n?`(${n}) `:'')+BRAND+' · Shop';$('#hname').textContent=m.name;$('#hsub').textContent=m.staff?m.staff.name+' · staff':m.email;
   $('#hlogo').innerHTML=m.logo_ver?`<img alt="" src="/api/logo/${m.id}?v=${m.logo_ver}">`:initial(m.name);
-  $('#banner').innerHTML=m.paused?`<div class="paused"><span>${ic('player-pause',22)} Your loyalty program is paused. Customers cannot collect stamps or redeem rewards.</span>${m.staff?'':`<button class="btn sm" onclick="setPaused(false)">${ic('player-play',20)}Resume program</button>`}</div>`
+  $('#banner').innerHTML=m.locked?`<div class="paused"><span>${ic('lock',22)} ${m.staff?'The free trial of this shop has ended. Ask the owner to pick a plan.':'Your free trial has ended. Pick a plan to open your dashboard again.'}</span></div>`:m.paused?`<div class="paused"><span>${ic('player-pause',22)} Your loyalty program is paused. Customers cannot collect stamps or redeem rewards.</span>${m.staff?'':`<button class="btn sm" onclick="setPaused(false)">${ic('player-play',20)}Resume program</button>`}</div>`
     :idle?`<div class="paused"><span>${ic('clock',22)} Live updates paused while you were away.</span><button class="btn sm" onclick="lastAct=Date.now();idle=false;refresh(1);live()">${ic('refresh',20)}Resume</button></div>`
     :!pushOn()&&m.vapid&&window.Notification&&Notification.permission!=='denied'?`<div class="paused"><span>${ic('bell',22)} Turn on alerts to hear new stamp requests instantly, even when this tab is in the background.</span><button class="btn sm" onclick="enableAlerts()">${ic('bell',20)}Turn on alerts</button></div>`:'';
   // the counter is its own full screen (/counter); the rest is the dashboard (/shop)
   const full=tab==='approvals',want=full?'/counter':'/shop';document.body.classList.toggle('kfull',full);
   if(location.pathname!==want&&!location.hash)history.pushState(null,'',want);
-  document.body.classList.toggle('hasbnav',!m.staff);
-  $('#bnav').innerHTML=m.staff?'':BNAV.map(([k,l,i])=>k==='approvals'?`<button class="scan" onclick="go('approvals')" aria-label="Open counter">${ic('scan',28)}${n?`<span class="badge">${n}</span>`:''}</button>`
+  document.body.classList.toggle('hasbnav',!m.staff&&!m.locked);
+  $('#bnav').innerHTML=m.staff||m.locked?'':BNAV.map(([k,l,i])=>k==='approvals'?`<button class="scan" onclick="go('approvals')" aria-label="Open counter">${ic('scan',28)}${n?`<span class="badge">${n}</span>`:''}</button>`
     :`<button class="${(k==='more'?!BNAV.some(b=>b[0]===tab):k===tab)?'on':''}" onclick="${k==='more'?'moreSheet()':`go('${k}')`}">${ic(i,24)}<span>${l}</span></button>`).join('');
   $('#tabs').innerHTML=tabs.map(([k,l,i])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${ic(i,20)}${l}${k==='approvals'&&n?`<span class="badge">${n}</span>`:''}</button>`).join('');
   const f=n&&tab!=='approvals'?D.pending[0]:null;
@@ -599,17 +595,17 @@ async function sendNt(){const n=NTD?.reach?.[NT.a]??0;
 let PRICES=null;
 const daysLeft=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5));
 const planName=k=>PLAN_INFO.find(p=>p.key===k)?.name||k;
-const inTrial=m=>new Date(m.trial_ends)>Date.now()&&!(m.paid_until&&new Date(m.paid_until)>Date.now()&&m.plan!=='starter');
+const isPaid=m=>!!(m.paid_until&&new Date(m.paid_until)>Date.now()),inTrial=m=>!isPaid(m)&&new Date(m.trial_ends)>Date.now();
 function planPill(){const m=D.me;if(!m.eff)return '';
-  return `<button class="pill" onclick="go('plan')">${ic(inTrial(m)?'hourglass':'verified',18)}<span>${inTrial(m)?`Growth trial · ${daysLeft(m.trial_ends)} day${daysLeft(m.trial_ends)===1?'':'s'} left`:planName(m.eff)+' plan'}</span><b>See plans</b></button>`}
+  return `<button class="pill" onclick="go('plan')">${ic(inTrial(m)?'hourglass':'verified',18)}<span>${inTrial(m)?`Free trial · ${daysLeft(m.trial_ends)} day${daysLeft(m.trial_ends)===1?'':'s'} left`:planName(m.eff)+' plan'}</span><b>See plans</b></button>`}
 const lockBox=(i,t,p)=>`<div class="lockbox">${ic(i,32)}<h2>${t}</h2><p>${p}</p><button class="btn" onclick="go('plan')">${ic('verified',20)}See plans</button></div>`;
 const upMsg=k=>`mailto:support@bunkwise.in?subject=${encodeURIComponent(planName(k)+' plan for '+D.me.name)}&body=${encodeURIComponent(`Hi, I want the ${planName(k)} plan for ${D.me.name} (shop code ${D.me.code}).`)}`;
-function planView(){const m=D.me,paid=m.paid_until&&new Date(m.paid_until)>Date.now()&&m.plan!=='starter';
-  const now=paid?`You are on <b>${planName(m.plan)}</b>, paid until ${fmtDate(m.paid_until)}.`:inTrial(m)?`You are trying <b>Growth</b> free. ${daysLeft(m.trial_ends)} day${daysLeft(m.trial_ends)===1?'':'s'} left (until ${fmtDate(m.trial_ends)}). After that you move to free Starter: nothing is deleted.`:'You are on <b>Starter</b>, free while we are in early access.';
+function planView(){const m=D.me,paid=isPaid(m);if(m.staff)return `<div class="rule"><p>Plans are managed by the shop owner.</p></div>`;
+  const now=paid?`You are on <b>${planName(m.plan)}</b>, paid until ${fmtDate(m.paid_until)}.`:inTrial(m)?`You are on your free <b>Starter</b> trial: ${daysLeft(m.trial_ends)} day${daysLeft(m.trial_ends)===1?'':'s'} left (until ${fmtDate(m.trial_ends)}). After that, pick a plan to keep using Stampwise. Nothing is deleted.`:`Your free trial ended on ${fmtDate(m.trial_ends)}. Pick a plan to open your dashboard again. Your customers' cards keep working and nothing is deleted, but stamps and approvals wait until you pay.`;
   return `<div class="rule plannow">${ic(paid?'verified':inTrial(m)?'hourglass':'loyalty',28)}<p>${now}</p></div>
   <div class="plans2">${PLAN_INFO.map(p=>`<div class="plan2${p.key===m.eff?' cur':''}${p.hot?' hot':''}">${p.key===m.eff?'<span class="tag">Your plan now</span>':p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="sm mu">${p.sub}</p>
-    ${p.key==='starter'&&!paid?'<div class="pr">Free <small>for now</small></div>':`<div class="pr" data-plan="${p.key}">${planPrice(p.key)}</div>`}<ul>${p.feat.map(f=>`<li>${ic('check',18)}${esc(f)}</li>`).join('')}</ul>
-    ${p.key===m.eff&&!inTrial(m)||p.key==='starter'?'':m.paddle&&!m.paddle_sub?`<button class="btn${p.hot?'':' line'}" data-busy="Opening…" onclick="buy('${p.key}',this)">${ic('verified',20)}Get ${p.name}</button>`:m.paddle_sub?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
+    <div class="pr" data-plan="${p.key}">${planPrice(p.key)}</div><ul>${p.feat.map(f=>`<li>${ic('check',18)}${esc(f)}</li>`).join('')}</ul>
+    ${p.key===m.eff&&paid?'':m.paddle&&!m.paddle_sub?`<button class="btn${p.hot?'':' line'}" data-busy="Opening…" onclick="buy('${p.key}',this)">${ic('verified',20)}Get ${p.name}</button>`:m.paddle_sub?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
   ${m.paddle_sub&&m.paddle?`<p style="margin-top:16px"><button class="btn line" data-busy="Opening…" onclick="portal(this)">${ic('receipt',20)}Manage subscription</button></p><p class="sm mu">Cancel, change your card or download invoices. To switch plan, email support@bunkwise.in.</p>`:''}
   <p class="sm mu" style="margin-top:14px">${m.paddle?'Secure payment by Paddle. Prices per month; tax is added at checkout where it applies. Cancel any time. <a href="/terms" target="_blank">Terms</a> · <a href="/refunds" target="_blank">Refund policy</a>':'Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, before tax.'}</p>`}
 // Paddle checkout: load Paddle.js once, open the overlay, and confirm the payment with our server when it completes
@@ -625,11 +621,8 @@ async function buy(k,b){if(b)b.disabled=true;try{const P=await loadPaddle();
 async function portal(b){b.disabled=true;try{location.href=(await api('/api/shop/paddle/portal','POST')).url}catch(x){toast(x.message);b.disabled=false}}
 function planPrice(k){const p=PRICES?.prices.find(x=>x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:PRICES.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month + tax</small>`:'&nbsp;'}
 async function loadPlans(){try{PRICES=PRICES||await api('/api/plans?cur='+encodeURIComponent(D.me.currency||''));document.querySelectorAll('.pr[data-plan]').forEach(e=>e.innerHTML=planPrice(e.dataset.plan))}catch{}}
-// once, when the trial has ended: say plainly what changed
-function trialEnded(){const m=D.me;if(m.staff||m.eff!=='starter'||new Date(m.trial_ends)>Date.now()||store.get('trialend'+m.id))return;store.set('trialend'+m.id,1);
-  sheet(`<h2 style="margin:0 0 8px">Your Growth trial has ended</h2><p class="mu">You are now on free Starter. Your card, customers and stamps stay exactly as they are.</p>
-    <p style="margin:14px 0 6px"><b>What you no longer have:</b></p><ul class="lost"><li>${ic('campaign',20)}Notifications to customers</li><li>${ic('team',20)}More than 1 staff login (the ones you added keep working)</li></ul>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn" onclick="go('plan')">${ic('verified',20)}See plans</button><button class="btn line" onclick="closeSheet()">Keep Starter</button></div>`)}
+// trial over and not paid: wipe this device's copy of the customer list (the server stops sending it too)
+function trialEnded(){if(D.me.locked&&(D.cust.size||D.claims.size)){D.cust=new Map();D.claims=new Map();D.pending=[];store.del(CACHE)}}
 
 /* the shop on the map: from this phone's location (standing in the shop), or a pasted Google Maps link. Saved at once */
 function locBox(){const m=D.me;return (m.lat!=null?osm(m.lat,m.lng,180):'<p class="field-help" style="margin:0 0 10px">Customers see a map and get directions on their card.</p>')+
@@ -642,7 +635,7 @@ function linkLoc(v){v=String(v);const x=v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||v
   if(!x)return toast('Open the link in Google Maps first, then copy the long link from the address bar');setLoc(+x[1],+x[2])}
 function settings(){
   const m=D.me;inkC=/^#[0-9a-f]{6}$/i.test(m.stamp_color||'')?m.stamp_color:'';
-  const sub=`<div class="subtabs">${[['qr','QR code'],['profile','Shop profile'],['type','Card type'],['card','Card design'],['staff','Staff'],['account','Account']].map(([k,l])=>`<button class="chip ${stab===k?'on':''}" onclick="stab='${k}';paint(1)">${l}</button>`).join('')}</div>`;
+  const sub=m.locked?'':`<div class="subtabs">${[['qr','QR code'],['profile','Shop profile'],['type','Card type'],['card','Card design'],['staff','Staff'],['account','Account']].map(([k,l])=>`<button class="chip ${stab===k?'on':''}" onclick="stab='${k}';paint(1)">${l}</button>`).join('')}</div>`;
   if(stab==='type')return sub+typeForm();
   if(stab==='staff')return sub+`<div class="rule"><h3>Staff logins</h3><p class="mu" style="margin-bottom:12px">Staff log in at <b>${esc(location.host)}/staff</b> with their own email and password. They only see the Counter and Winners: they give stamps, approve requests, give rewards and can undo their own stamps. Each customer's history shows who gave each stamp.</p>
     ${(m.staff_list||[]).map(t=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px"><div><b>${esc(t.name)}</b> ${t.disabled?'<span class="tag">Access off</span>':''}<div class="sm mu">${esc(t.email)} · ${t.stamps30} stamp${t.stamps30===1?'':'s'} in the last 30 days</div></div>
@@ -676,7 +669,7 @@ function settings(){
     <h3 style="margin-top:26px">Pause program</h3><p class="mu" style="margin-bottom:12px">On holiday or changing your rewards? Pausing stops stamps, approvals and reward redemptions until you resume. Stamps and rewards are kept.</p>
     ${m.paused?`<button class="btn" onclick="setPaused(false)">${ic('player-play',20)}Resume program</button>`:`<button class="btn line" onclick="setPaused(true)">${ic('player-pause',20)}Pause program</button>`}</div></div>`;
   return sub+`<div class="g2"><div class="rule"><h3>Login email</h3><p class="mu" style="margin-bottom:12px">Now: <b>${esc(m.email)}</b></p><label class="lbl">New email</label><input id="ne" type="email" autocomplete="email"><label class="lbl">Current password</label><input id="ncp" type="password" autocomplete="current-password"><button class="btn" onclick="chEmail()" data-busy="Sending code…">${ic('mail',20)}Change email</button></div>
-    <div class="rule"><h3>Password</h3><label class="lbl">Current password</label><input id="op" type="password" autocomplete="current-password"><label class="lbl">New password (min 8 characters)</label><input id="np" type="password" autocomplete="new-password"><label class="lbl">Confirm new password</label><input id="np2" type="password" autocomplete="new-password">
+    <div class="rule"><h3>Password</h3><label class="lbl">Current password</label><input id="op" type="password" autocomplete="current-password"><label class="lbl">New password (min 8 characters)</label><input id="np" data-pwm type="password" autocomplete="new-password"><label class="lbl">Confirm new password</label><input id="np2" type="password" autocomplete="new-password">
     <button class="btn" onclick="chPw()">${ic('lock',20)}Change password</button><p class="sm mu" style="margin-top:10px">Changing it signs out your other devices.</p></div>
     <div class="rule"><h3>Devices</h3><p class="mu" style="margin-bottom:12px">Lost a phone, or someone else knows your password? Sign out everywhere except this device (takes effect within an hour).</p><button class="btn line" onclick="logoutAll()">${ic('devices',20)}Log out all other devices</button></div></div>
     <div class="rule"><h3>Delete account</h3><p class="mu" style="margin-bottom:12px">Permanently deletes your card, customer list, rewards, staff logins and history. Your customers keep their own Stampwise accounts. Download your customer list first if you want to keep it.</p><button class="btn red" onclick="delShop(this)" data-busy="Sending code…">${ic('trash',20)}Delete my account</button></div>`;
@@ -771,7 +764,7 @@ async function dlQR(){const a=document.createElement('a');a.href=URL.createObjec
 function posterHtml(m,qr){const host=location.host,hd=m.name.length>22?'26pt':m.name.length>12?'32pt':'40pt',nm=m.name.length>26?'24pt':m.name.length>16?'32pt':'40pt',
   contact=[m.address,m.instagram&&'@'+m.instagram,m.phone].filter(Boolean).map(esc).join('  ·  ');
   return `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(m.name)} · poster</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217b">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261217s">
 <style>
 @page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#0d0d10}
 body{display:grid;place-items:center;padding:12px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}

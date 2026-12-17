@@ -35,6 +35,45 @@ const fmtPhone=p=>{if(!p)return '';if(p[0]!=='+')p='+91'+p;const k=COUNTRIES.map
 // whole amounts in the shop's currency: ₹1,200 · £12 · €40
 const money=(n,cur)=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur||'INR',maximumFractionDigits:0,minimumFractionDigits:0}).format(+n||0)}catch{return (cur||'')+' '+(+n||0)}};
 const curSym=cur=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:cur||'INR'}).formatToParts(0).find(p=>p.type==='currency').value}catch{return cur||''}};
+/* "Check your inbox", the screen after a code is emailed. Shared by shop sign-up, /start and the customer login.
+   o={t:{sent_to,expires_at,resend_in}, go:'button text', verify:async code=>{}, resend:async()=>newT, change:()=>{}} */
+const MAILAPP={'gmail.com':['Gmail','https://mail.google.com/mail/u/0/#inbox'],'googlemail.com':['Gmail','https://mail.google.com/mail/u/0/#inbox'],
+  'outlook.com':['Outlook','https://outlook.live.com/mail/'],'hotmail.com':['Outlook','https://outlook.live.com/mail/'],'live.com':['Outlook','https://outlook.live.com/mail/'],
+  'yahoo.com':['Yahoo Mail','https://mail.yahoo.com/'],'icloud.com':['iCloud Mail','https://www.icloud.com/mail'],'proton.me':['Proton Mail','https://mail.proton.me/']};
+function inboxView(el,o){
+  const t=o.t,app=MAILAPP[(t.sent_to.split('@')[1]||'').toLowerCase()],exp=Date.parse(t.expires_at)||Date.now()+9e5,again=Date.now()+(t.resend_in??30)*1e3;
+  el.innerHTML=`<div class="inbox">
+  <div class="ib-env" aria-hidden="true"><svg viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><rect x="2" y="2" width="116" height="76" rx="8"/><path d="M4 6l56 40 56-40"/></svg><img src="/brand/mark.png" alt="" width="44" height="44"></div>
+  <span class="ib-badge">Email sent</span><h1>Check your inbox</h1>
+  <p class="ib-to">We sent a code to <b>${esc(t.sent_to)}</b></p>
+  <ol class="ib-steps"><li>Open the email from ${esc(BRAND)}</li><li>Find the 6-digit code</li><li>Type it below</li></ol>
+  <label class="lbl" for="code">Code</label>${codeBox()}<p class="ib-time" id="ibt" aria-live="polite"></p>
+  <button class="btn big full" id="ok" data-busy="Checking code…">${esc(o.go)}</button>
+  ${app?`<a class="btn line big full ib-app" href="${app[1]}" target="_blank" rel="noopener">Open ${app[0]}</a>`:''}
+  <p class="ib-spam">Can't find it? Check your Spam, Junk or Promotions folder.</p>
+  <button class="btn line full" id="again" data-busy="Sending…" disabled>Resend code</button>
+  <button class="ib-chg" id="chg" type="button">Use a different email</button></div>`;
+  const tick=()=>{if(!el.contains($('#ibt')))return clearInterval(iv);const now=Date.now(),l=Math.max(0,exp-now),w=Math.ceil((again-now)/1e3),b=$('#again');
+    $('#ibt').textContent=l?`The code works for ${Math.floor(l/6e4)}:${String(Math.floor(l/1e3)%60).padStart(2,'0')}`:'This code has expired. Ask for a new one.';
+    if(!b.classList.contains('busy')){b.disabled=w>0;b.textContent=w>0?`Resend in ${w}s`:'Resend code'}},iv=setInterval(tick,1e3);tick();
+  const ok=async()=>{const c=$('#code');if(!/^\d{6}$/.test(c.value.trim()))return toast('Enter the 6-digit code from the email');
+    try{await o.verify(c.value.trim())}catch(x){toast(x.message);if(x.code==='CODE_EXPIRED')c.value=''}};
+  $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
+  $('#code').addEventListener('input',e=>{if(/^\d{6}$/.test(e.target.value))ok()});
+  $('#again').onclick=async()=>{try{const n=await o.resend();toast('New code sent');inboxView(el,{...o,t:n})}catch(x){toast(x.message)}};
+  $('#chg').onclick=()=>{clearInterval(iv);o.change()};
+  $('#code').focus();
+}
+/* password strength under a new-password field: a bar (weak to very strong) and a checklist that ticks as you type.
+   Only 8+ characters is required (the server checks that); the rest makes it stronger */
+const PW_RULES=[['8 or more characters',p=>p.length>=8],['An uppercase letter',p=>/[A-Z]/.test(p)],['A lowercase letter',p=>/[a-z]/.test(p)],['A number',p=>/\d/.test(p)],['A special character',p=>/[^A-Za-z0-9]/.test(p)]];
+// any <input data-pwm> gets one, from the first key typed
+addEventListener('input',e=>{const f=e.target;if(f.matches?.('[data-pwm]')&&!f.pwm)pwMeter(f)});
+function pwMeter(f){const m=f.pwm=document.createElement('div');m.className='pwm';f.insertAdjacentElement('afterend',m);
+  const up=()=>{const p=f.value,ok=PW_RULES.map(r=>r[1](p)),n=ok.filter(Boolean).length+(p.length>=12),lv=!p?0:!ok[0]?1:n<=3?1:n<=4?2:n<=5?3:4;
+    m.innerHTML=`<div class="pwm-bar" data-lv="${lv}"><i></i><i></i><i></i><i></i></div><p class="pwm-t">${['Password strength',`Weak`,'Medium','Strong','Very strong'][lv]}</p>
+    <ul>${PW_RULES.map((r,i)=>`<li class="${ok[i]?'ok':''}">${ok[i]?'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':'<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor" opacity=".4"/></svg>'}${r[0]}</li>`).join('')}</ul>`};
+  f.addEventListener('input',up);up()}
 // the 6-digit code box used after an email code is sent
 // web push: the server key as bytes
 const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));

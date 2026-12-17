@@ -1,45 +1,76 @@
 /* =====================================================================
-   PALETTE: the whole look comes from these colours (+ 2 fonts).
-   To re-theme Stampwise, change only this block. Everything below is derived.
-   Rule (11 Dec 2026): pick a MAIN colour, then run  node scripts/palette.js "#122D40"  for the other three:
-     accent = hue - 137.5, brightness 95% · light = saturation x 0.382, brightness 81% · dark = brightness x 0.382
-   Paper (page background) is a near-white tint of the light shade.
+   PALETTE: the whole look comes from these colours (+ 2 fonts). Site and app both use it.
+   Light: the "Poster" look (17 Dec 2026). Headings: Anton (close to the wordmark), text: Synonym. Ultramarine, Bunkwise yellow, paper.
+   Dark: its own palette, not a brighter light mode: the brand's black, Bunkwise yellow for actions, Stampwise orange for highlights.
+   html[data-theme] is set by /theme.js before the page paints.
    ===================================================================== */
+@font-face{font-family:Anton;src:url(/fonts/anton-400.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Synonym;src:url(/fonts/synonym-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Synonym;src:url(/fonts/synonym-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Synonym;src:url(/fonts/synonym-600.woff2) format("woff2");font-weight:600 800;font-display:swap}
 :root{
-  --p-brand:#122D40;   /* main: buttons, active states, links */
-  --p-pop:#DDF244;     /* accent: highlights on dark (counter button, badges, the active tab mark) */
-  --p-sand:#96B7CF;    /* light shade: lines, soft fills */
-  --p-deep:#071118;    /* dark: text, sidebar, dark panels */
-  --p-paper:#F5F8FA;   /* page background */
-  --font:Figtree,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
-  --font-d:Outfit,Figtree,system-ui,sans-serif; /* headings */
+  --p-brand:#2236B8;   /* main: ultramarine. Buttons, active states, links, hero fields */
+  --p-pop:#FFE000;     /* accent: Bunkwise yellow. Actions on ultramarine and dark panels */
+  --p-sand:#AEB8E8;    /* light shade: lines, soft fills */
+  --p-deep:#0E1433;    /* dark: text, sidebar, dark panels */
+  --p-paper:#F7F8FC;   /* page background */
+  --p-orange:#E4572E;  /* Stampwise orange (the logo). Highlights only, never the main button */
+  --font:Synonym,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --font-d:Anton,Impact,"Arial Narrow",sans-serif; /* display: big headings only */
 
-  /* ---- derived (normally leave alone) ---- */
+  /* ---- derived ---- */
   --bg:var(--p-paper);
-  --surface:color-mix(in srgb,var(--p-paper) 14%,#fff);
+  --surface:#fff;
   --cream:color-mix(in srgb,var(--p-paper) 55%,#fff);
-  --sunk:color-mix(in srgb,var(--p-sand) 16%,var(--p-paper));
+  --sunk:color-mix(in srgb,var(--p-sand) 22%,var(--p-paper));
   --ink:var(--p-deep);
-  --mu:color-mix(in srgb,var(--p-deep) 66%,var(--p-paper));      /* secondary text */
-  --line:color-mix(in srgb,var(--p-sand) 34%,var(--p-paper));
+  --mu:color-mix(in srgb,var(--p-deep) 68%,var(--p-paper));
+  --line:color-mix(in srgb,var(--p-sand) 40%,var(--p-paper));
   --line-d:color-mix(in srgb,var(--p-sand) 60%,var(--p-deep));
-  --acc:var(--p-brand);                                          /* primary action */
-  --acc-d:color-mix(in srgb,var(--p-brand) 72%,var(--p-deep));   /* hover / pressed / shadow */
-  --acc-s:color-mix(in srgb,var(--p-brand) 13%,#fff);            /* soft tint */
-  --acc-ink:color-mix(in srgb,var(--p-brand) 70%,var(--p-deep)); /* text on soft tint */
-  --on-acc:#fff;           /* text on a primary button */
-  --side:var(--p-deep);                                          /* shop sidebar, dark heroes */
-  --side-2:color-mix(in srgb,var(--p-deep) 90%,var(--p-paper));
-  --side-3:color-mix(in srgb,var(--p-deep) 82%,var(--p-paper));
-  --side-line:color-mix(in srgb,var(--p-deep) 78%,var(--p-paper));
+  --acc:var(--p-brand);
+  --acc-d:color-mix(in srgb,var(--p-brand) 78%,var(--p-deep));
+  --acc-s:color-mix(in srgb,var(--p-brand) 10%,#fff);
+  --acc-ink:color-mix(in srgb,var(--p-brand) 75%,var(--p-deep));
+  --on-acc:#fff;
+  --field:var(--p-brand);--on-field:#fff;--field-mu:color-mix(in srgb,#fff 80%,var(--p-brand));--field-line:rgb(255 255 255/.2);
+  --hdr:#fff;--hdr-line:var(--line);
+  --side:var(--p-deep);
+  --side-2:color-mix(in srgb,var(--p-deep) 88%,var(--p-paper));
+  --side-3:color-mix(in srgb,var(--p-deep) 80%,var(--p-paper));
+  --side-line:color-mix(in srgb,var(--p-deep) 76%,var(--p-paper));
   --side-tx:var(--p-paper);
-  --side-mu:color-mix(in srgb,var(--p-paper) 62%,var(--p-deep));
-  --pop:var(--p-pop);--on-pop:var(--p-deep);--pop-d:color-mix(in srgb,var(--p-pop) 70%,var(--p-deep));
-  --hi:var(--p-pop);                                             /* highlight on dark (logo word, active icon) */
+  --side-mu:color-mix(in srgb,var(--p-paper) 64%,var(--p-deep));
+  --pop:var(--p-pop);--on-pop:var(--p-deep);--pop-d:#E6CA00;
+  --hi:var(--p-pop);
   --brand:var(--acc);--brand-d:var(--acc-d);--brand-s:var(--acc-s);
-  --stamp:var(--p-brand);                                        /* default stamp ink + focus ring */
-  --amber:#8A5300;--amber-s:#FBEBC6;--amber-ink:#4D2F00;
-  --danger:#A8231B;--danger-s:#F8DEDB;
+  --stamp:var(--p-brand);
+  --amber:#8A5300;--amber-s:#FFF6B3;--amber-ink:#4D2F00;
+  --danger:#B42318;--danger-s:#FBE1DE;
+  --sh:0 0 0 1px rgb(14 20 51/.06),0 2px 4px rgb(14 20 51/.06),0 12px 28px -6px rgb(14 20 51/.16);
   --r:12px;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
 }
+html[data-theme=dark]{
+  --bg:#0A0A0A;--surface:#151515;--cream:#151515;--sunk:#111111;
+  --ink:#F2F2F0;--mu:#A6A6A1;--line:#262626;--line-d:#3A3A3A;
+  --acc:#FFE000;--acc-d:#E6CA00;--acc-s:rgb(255 224 0/.12);--acc-ink:#FFE000;--on-acc:#0A0A0A;
+  --field:#141414;--on-field:#F2F2F0;--field-mu:#A6A6A1;--field-line:rgb(255 255 255/.1);
+  --hdr:#000;--hdr-line:#262626;
+  --side:#111111;--side-2:#1A1A1A;--side-3:#242424;--side-line:#262626;--side-tx:#F2F2F0;--side-mu:#A6A6A1;
+  --pop:#FFE000;--on-pop:#0A0A0A;--pop-d:#E6CA00;--hi:var(--p-orange);
+  --stamp:var(--p-orange);
+  --amber:#F5B544;--amber-s:rgb(255 224 0/.12);--amber-ink:#FFE000;
+  --danger:#FF7A6B;--danger-s:rgb(255 122 107/.14);
+  --sh:0 0 0 1px #262626;
+  color-scheme:dark;
+}
+html.switching *{transition:none!important}
+/* logo: one image per theme */
+.lg{display:inline-flex;align-items:center;line-height:0}.lg img{height:var(--lg-h,30px);width:auto}
+.lg .lg-d,html[data-theme=dark] .lg .lg-l{display:none}html[data-theme=dark] .lg .lg-d{display:block}
+/* theme switch: sun in dark, moon in light; icons swap with a short blur (no colour transitions fire) */
+.tt{width:44px;height:44px;border-radius:12px;border:0;background:transparent;color:inherit;cursor:pointer;display:grid;place-items:center;flex:none}
+.tt svg{grid-area:1/1;transition:opacity .2s cubic-bezier(.32,.72,0,1),filter .2s cubic-bezier(.32,.72,0,1),scale .2s cubic-bezier(.32,.72,0,1)}
+html[data-theme=dark] .tt .moon,html:not([data-theme=dark]) .tt .sun{opacity:0;filter:blur(2px);scale:.3}
+@media(hover:hover)and(pointer:fine){.tt:hover{background:var(--sunk)}}

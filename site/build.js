@@ -3,38 +3,48 @@
    Generated, never edit by hand: public/*.html pages listed here and public/site.css. The site script is public/site.js (edit it there). */
 const fs=require('fs'),path=require('path');require('dotenv').config({path:path.join(__dirname,'..','.env')});
 const I=require('../public/icons.js');Object.assign(global,I);
-const {CARD_TYPES:T,CARD_ORDER,swCard,CARD_CSS}=require('../public/cards.js');
-const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261217b';
+const {CARD_TYPES:T,CARD_ORDER,swCard,cardInk,CARD_CSS}=require('../public/cards.js');
+const QR=require('../public/vendor/qrcode-generator-1.4.4.js');
+const {TRIAL_DAYS}=require('../public/plans.js');
+const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261217p';
 const GTM='GTM-W78Z55P6'; // Google tag (GA4). Public pages only: app pages carry private links
 const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pages=[];
 
 /* ---------- sample cards (made-up shops) ---------- */
 const S={
-  stamp:{type:'stamp',shop:'Butter Lane Bakery',color:'#3B2A1E',size:10,filled:6,kv:'6 / 10',foot:'4 more to a free slice',stampIcon:'cake'},
-  points:{type:'points',shop:'Masala Room',color:'#7A2E1C',value:'640 pts',meter:64,kv:'640',foot:'360 to a free thali'},
-  levels:{type:'levels',shop:'Iron Den Gym',color:'#1C2533',value:'Gold',meter:55,kv:'Gold',foot:'10% off every visit'},
-  prepaid:{type:'prepaid',shop:'Kulhad & Co.',color:'#122D40',value:'₹1,250',kv:'₹1,250',foot:'Top up ₹1,000, get ₹1,100'},
-  membership:{type:'membership',shop:'Gloss Studio',color:'#4A2342',value:'Active',kv:'till 12 Jan',foot:'1 free blow-dry a week'},
-  pack:{type:'pack',shop:'Fresh Fold Laundry',color:'#DCE6F2',value:'6 of 10',meter:60,kv:'6 left',foot:'Use by 28 Feb'},
-  coupon:{type:'coupon',shop:'Bloom Florist',color:'#EBC85A',value:'20% off',kv:'Once',foot:'Ends 31 Dec'}};
+  stamp:{type:'stamp',shop:'Butter Lane Bakery',color:'#0E1433',size:10,filled:6,kv:'6 / 10',foot:'4 more to a free slice',stampIcon:'cake'},
+  points:{type:'points',shop:'Masala Room',color:'#E4572E',value:'640 pts',meter:64,kv:'640',foot:'360 to a free thali'},
+  levels:{type:'levels',shop:'Iron Den Gym',color:'#2236B8',value:'Gold',meter:55,kv:'Gold',foot:'10% off every visit'},
+  prepaid:{type:'prepaid',shop:'Kulhad & Co.',color:'#151515',value:'₹1,250',kv:'₹1,250',foot:'Top up ₹1,000, get ₹1,100'},
+  membership:{type:'membership',shop:'Gloss Studio',color:'#AEB8E8',value:'Active',kv:'till 12 Jan',foot:'1 free blow-dry a week'},
+  pack:{type:'pack',shop:'Fresh Fold Laundry',color:'#1D6B52',value:'6 of 10',meter:60,kv:'6 left',foot:'Use by 28 Feb'},
+  coupon:{type:'coupon',shop:'Bloom Florist',color:'#FFE000',value:'20% off',kv:'Once',foot:'Ends 31 Dec'}};
 const card=(k,o={})=>swCard({...S[k],name:'Riya Sharma',...o});
 
 /* ---------- shell ---------- */
+/* brand: logo files made from the originals in brand/ by scripts/brand-assets.py; one per theme */
+const LOGO=`<span class="lg"><img class="lg-l" src="/brand/wordmark-light.png" alt="Stampwise" width="123" height="30"><img class="lg-d" src="/brand/wordmark-dark.png" alt="Stampwise" width="123" height="30"></span>`;
+const FOOTLOGO=`<span class="lg"><img class="lg-l" src="/brand/footer-light.png" alt="Stampwise by Bunkwise" width="198" height="64"><img class="lg-d" src="/brand/footer-dark.png" alt="Stampwise by Bunkwise" width="198" height="64"></span>`;
+const ICONS=`<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">`;
+const TT=`<button class="tt" type="button" data-theme-toggle aria-label="Switch light or dark mode"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>`;
+/* a real QR code (vendored qrcode-generator), drawn as SVG at build time */
+const qrSvg=(text,ink='#0E1433')=>{const q=QR(0,'M');q.addData(text);q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n+2} ${n+2}" shape-rendering="crispEdges" role="img" aria-label="QR code: ${e(text)}"><rect x="-1" y="-1" width="${n+2}" height="${n+2}" fill="#fff"/><path d="${d}" fill="${ink}"/></svg>`};
 const NAV=[['/card-types','Card types'],['/features','Features'],['/pricing','Pricing'],['/blog','Blog'],['/help','Help']];
 function head({title,desc,url,extra=''}){return`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- Google tag --><script async src="https://www.googletagmanager.com/gtm.js?id=${GTM}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());</script>
 <title>${e(title)}</title><meta name="description" content="${e(desc)}"><link rel="canonical" href="${SITE}${url==='/'?'/':url}">
 <meta property="og:type" content="website"><meta property="og:title" content="${e(title)}"><meta property="og:description" content="${e(desc)}"><meta property="og:url" content="${SITE}${url}"><meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#F5F8FA"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@300;500;600;700&display=swap">
-<link rel="stylesheet" href="/theme.css?v=20261211b${V}"><link rel="stylesheet" href="/site.css?v=${V}">${extra}</head><body>
-<header class="hdr"><div class="w"><a class="logo" href="/?home" aria-label="Stampwise home"><i>${ic('loyalty',18)}</i>Stampwise</a>
+<meta name="theme-color" content="#FFFFFF">${ICONS}<script src="/theme.js?v=${V}"></script>
+<link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/theme.css?v=${V}"><link rel="stylesheet" href="/site.css?v=${V}">${extra}</head><body>
+<header class="hdr"><div class="w"><a class="logo" href="/?home" aria-label="Stampwise home">${LOGO}</a>
 <nav class="nav" aria-label="Main">${NAV.map(([h,l])=>`<a href="${h}"${url.startsWith(h)?' aria-current="page"':''}>${l}</a>`).join('')}</nav>
-<div class="act"><a class="btn ghost sm hide-m" href="/login">Log in</a><a class="btn sm" href="/start">Start free</a>
-<details class="menu"><summary aria-label="Menu">${ic('menu',26)}</summary><div class="panel">${NAV.map(([h,l])=>`<a href="${h}">${l}</a>`).join('')}<a href="/login">Shop log in</a><a href="/card">Find my card</a><a class="btn" href="/start">Create your card free</a></div></details></div></div></header><main>`}
+<div class="act">${TT}<a class="btn ghost sm hide-m" href="/login">Log in</a><a class="btn sm" href="/start">Start free</a>
+<details class="menu"><summary aria-label="Menu"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span></summary><div class="panel">${NAV.map(([h,l])=>`<a href="${h}">${l}</a>`).join('')}<a href="/login">Shop log in</a><a href="/card">Find my card</a><a class="btn" href="/start">Create your free card</a></div></details></div></div></header><main>`}
 const foot=()=>`</main><footer class="ftr"><div class="w"><div class="cols">
-<div><a class="logo" href="/?home"><i>${ic('loyalty',18)}</i>Stampwise</a><p class="mu" style="margin-top:14px;max-width:30ch;color:var(--side-mu)">Loyalty cards for small shops. Your regulars carry them on their phone.</p></div>
+<div><a class="logo" href="/?home" aria-label="Stampwise by Bunkwise, home">${FOOTLOGO}</a><p style="margin-top:14px;max-width:30ch">Loyalty cards for small shops. Your regulars carry them on their phone.</p></div>
 <div><b>Product</b><a href="/card-types">Card types</a><a href="/features/counter">The counter</a><a href="/features/notifications">Notifications</a><a href="/features/referrals">Invite a friend</a><a href="/pricing">Pricing</a></div>
 <div><b>For</b>${FOR.slice(0,5).map(f=>`<a href="/for/${f.slug}">${f.name}</a>`).join('')}</div>
 <div><b>Learn</b><a href="/blog">Blog</a><a href="/help">Help centre</a><a href="mailto:support@bunkwise.in">Email us</a></div>
@@ -42,7 +52,7 @@ const foot=()=>`</main><footer class="ftr"><div class="w"><div class="cols">
 <div class="base"><span>© ${new Date().getFullYear()} Stampwise</span><a href="/terms">Terms</a><a href="/refunds">Refunds</a><a href="/privacy">Privacy</a><a href="/dpa">DPA</a><a href="mailto:support@bunkwise.in">support@bunkwise.in</a></div></div></footer>
 <script src="/site.js?v=${V}" defer></script></body></html>`;
 const page=(url,meta,body)=>pages.push({url,html:head({url,...meta})+body+foot()});
-const band=(h='Make your card in two minutes.',p='Free to start. No payment details. Print your poster today.')=>`<section class="sec tight"><div class="w"><div class="band"><div><h2>${h}</h2><p>${p}</p></div><a class="btn lt" href="/start">Create your card</a></div></div></section>`;
+const band=(h='Make your card in two minutes.',p='Free to start. No payment details. Print your poster today.')=>`<section class="band"><div class="w"><div><h2>${h}</h2><p>${p}</p></div><a class="btn big" href="/start">Create your card</a></div></section>`;
 const tick=t=>`<li>${ic('circle-check',20)}<span>${t}</span></li>`;
 const crumbs=a=>`<nav class="crumbs" aria-label="Breadcrumb">${a.map(([h,l])=>h?`<a href="${h}">${l}</a>`:`<span>${l}</span>`).join(' / ')}</nav>`;
 const lock=(shop,msg,when='now')=>`<div class="lock" aria-hidden="true"><div class="tm">9:41</div><div class="dt">Saturday 14 December</div><div class="notif"><span class="ap">${shop[0]}</span><div><b>${e(shop)} <small>${when}</small></b>${e(msg)}</div></div></div>`;
@@ -103,31 +113,30 @@ const POSTS=[
 // home
 page('/',{title:'Stampwise: digital loyalty cards for small shops',desc:'Stamp cards, points, prepaid and memberships on your customers\' phones. No app to install. Made for cafés, salons, bakeries and shops.',
   extra:`<script>try{if(localStorage.getItem('home')&&!/[?&](home)/.test(location.search))location.replace('/card')}catch(e){}</script>`},`
-<section class="hero"><div class="w split"><div><h1>Your regulars, <span>coming back for more.</span></h1>
+<section class="hero field"><div class="w hp"><div><h1>Your regulars, <em>coming back</em> for more.</h1>
 <p class="lead">Loyalty cards on your customers' phones: stamps, points, prepaid balance or memberships. No app to download. Set up in two minutes, print your poster, start stamping today.</p>
-<div class="ctas"><a class="btn" href="/start">Create your card free</a><a class="btn ghost" href="/card-types">See the 7 card types</a></div>
-<div class="ticks"><span>${ic('check',18)}No app for customers</span><span>${ic('check',18)}No payment details</span><span>${ic('check',18)}Works on any phone</span></div></div>
-<div class="stage" id="stage"><div class="behind b1">${card('prepaid')}</div><div class="behind b2">${card('levels')}</div>
-<div class="front" data-star='${glyph('cake',18)}' data-gift='${ic('gift',16)}'>${card('stamp',{filled:6})}</div>
-<div class="toast" role="status" aria-live="polite"><span class="ap" style="width:30px;height:30px;border-radius:9px;background:var(--acc);color:var(--on-acc);display:grid;place-items:center">${ic('check',18)}</span><div><b>Stamp added</b><span>4 more for a free cake slice</span></div></div>
-<p class="hint">${ic('arrow-up-right',16)}Tap the card to give a stamp</p></div></div></section>
+<div class="ctas"><a class="btn big" href="/start">Create your free card</a><a class="more" href="/card-types">See the 7 card types</a></div>
+<ul class="ticks"><li>Join 70+ shops</li><li>${TRIAL_DAYS}-day free trial</li><li>No payment details</li></ul></div>
+<div><div class="a4" id="poster" role="button" tabindex="0" aria-label="Example shop poster. Tap to give a stamp" data-gift='${ic('gift',22)}'><div class="sh">Butter Lane Bakery</div><p class="of">Collect 10 stamps, get a free cake slice.</p>
+<div class="slots" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i class="${i?'':'on'}${i===9?' gift':''}">${i===9?ic('gift',22):glyph('cake',22)}</i>`).join('')}</div><p class="cnt" aria-live="polite"><span id="pc">1</span> of 10 stamps</p>
+<div class="ft">${qrSvg(SITE)}<span>Scan to join. No app, no password.</span></div><div class="done">Free cake slice ready. Show this at the counter.</div></div>
+<p class="hint">Tap the poster to give a stamp</p></div></div></section>
 
-<section class="sec sand"><div class="w"><h2>A card for every kind of regular.</h2><p class="lead">Pick the card that fits how your customers buy. You can change it later.</p>
-<div class="types" role="group" aria-label="Card types">${CARD_ORDER.map((k,i)=>`<button type="button" data-type="${k}" aria-pressed="${!i}">${ic(T[k].icon,18)}${T[k].t}</button>`).join('')}</div>
-${CARD_ORDER.map((k,i)=>`<div class="typeview" data-type="${k}"${i?' hidden':''}>${card(k)}<div><h3>${T[k].t}</h3><p class="lead" style="margin-top:8px">${T[k].ex}</p><ul class="clean" style="margin-top:18px">${TYPEDETAIL[k].how.map(tick).join('')}</ul><p style="margin-top:18px"><a href="/card-types/${k}" style="font-weight:700;color:var(--acc)">How the ${T[k].t.toLowerCase()} works</a></p></div></div>`).join('')}
-</div></section>
+<section class="sec"><div class="w"><h2>A card for every kind of regular.</h2><p class="lead">Pick the card that fits how your customers buy. You can change it later.</p>
+<div class="stripes">${CARD_ORDER.map((k,i)=>`<details name="types"${i?'':' open'} style="--c:${S[k].color};--k:${cardInk(S[k].color)}"><summary><b>${T[k].t}</b><span>${T[k].ex}</span>${ic('plus',28)}</summary>
+<div class="in">${card(k)}<div><ol>${TYPEDETAIL[k].how.map(h=>`<li>${h}</li>`).join('')}</ol><a href="/card-types/${k}">How the ${T[k].t.toLowerCase()} works</a></div></div></details>`).join('')}</div></div></section>
 
-<section class="sec dark"><div class="w"><h2 style="max-width:16ch">From your counter to their phone.</h2>
-<div class="steps">${[['Print your poster','Your QR code, reward and colours on an A4 poster or table card.'],['They scan and join','Name and phone or email. No app, no password.'],['They collect','They scan your QR and you approve, or your staff scan their card. Both work.'],['They come back','The reward is ready on their phone. They come in to get it.']].map((s,i)=>`<div><span class="n">Step ${i+1}</span><h3>${s[0]}</h3><p class="mu">${s[1]}</p></div>`).join('')}</div></div></section>
+<section class="sec" style="padding-top:0"><div class="w"><h2>From your counter to their phone.</h2>
+<ol class="words">${[['Print your poster','Your QR code, reward and colours on an A4 poster or table card.'],['They scan and join','Name and phone or email. No app, no password.'],['They collect','They scan your QR and you approve, or your staff scan their card. Both work.'],['They come back','The reward is ready on their phone. They come in to get it.']].map(([h,p])=>`<li><b>${h}</b><p>${p}</p></li>`).join('')}</ol></div></section>
 
-<section class="sec"><div class="w split"><div><h2>Your next offer, on their lock screen.</h2><p class="lead">Customers who allow notifications hear from you when it matters: a reward is ready, a stamp is about to expire, or you have an offer for people you have not seen in a while.</p>
-<ul class="clean" style="margin-top:22px">${['Send to everyone, or only to quiet customers','Quiet hours and a weekly limit are built in','No SMS costs'].map(tick).join('')}</ul><p style="margin-top:22px"><a href="/features/notifications" style="font-weight:700;color:var(--acc)">How notifications work</a></p></div>
-${lock('Butter Lane Bakery','Missed you, Riya! 2 stamps to go. Come by this weekend for your free slice.')}</div></section>
+<section class="sec" style="padding-top:0"><div class="w"><div class="nt field"><div><h2>Your next offer, on their lock screen.</h2><p class="lead">Customers who allow notifications hear from you when it matters: a reward is ready, a stamp is about to expire, or you have an offer for people you have not seen in a while.</p>
+<ul class="clean" style="margin-top:22px">${['Send to everyone, or only to quiet customers','Quiet hours and a weekly limit are built in','No SMS costs'].map(tick).join('')}</ul><a class="more" href="/features/notifications" style="margin-top:12px">How notifications work</a></div>
+<div class="clock" aria-hidden="true"><span>9:41</span><div class="stack"><div class="notif"><span class="ap">B</span><div><b>Butter Lane Bakery <small>2h ago</small></b>Your stamp is in. 3 more to a free slice.</div></div><div class="notif"><span class="ap">B</span><div><b>Butter Lane Bakery <small>now</small></b>Missed you, Riya! 2 stamps to go. Come by this weekend for your free slice.</div></div></div></div></div></div></section>
 
-<section class="sec sand"><div class="w"><h2>Everything a busy counter needs.</h2>
-<div class="rows">${FEATURES.map(f=>`<a href="/features/${f.slug}"><span class="ti">${ic(f.icon,24)}</span><div><h3>${f.name}</h3><p>${f.p}</p></div>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>
+<section class="sec" style="padding-top:0"><div class="w"><h2>Everything a busy counter needs.</h2>
+<div class="paper">${FEATURES.map(f=>`<a href="/features/${f.slug}"><h3>${f.name}</h3><p>${f.p}</p><span class="go">Read more<span class="sr"> about ${f.name.toLowerCase()}</span></span></a>`).join('')}</div></div></section>
 
-<section class="sec"><div class="w"><h2>Questions, answered.</h2><div class="faq">${[
+<section class="sec" style="padding-top:0"><div class="w qa"><h2>Questions, answered.</h2><div class="faq">${[
  ['Do my customers need to download an app?','No. The card opens in the phone\'s browser from your QR code or link. Customers can add it to their home screen in one tap.'],
  ['How do stamps get added?','Two ways, and you can use both. The customer scans your QR at the counter and you approve it, or your staff scan the customer\'s card or type their phone number.'],
  ['Can my staff use it without my password?','Yes. Add staff logins. Staff can only use the counter: give stamps, approve scans and give rewards.'],
@@ -137,12 +146,12 @@ ${lock('Butter Lane Bakery','Missed you, Riya! 2 stamps to go. Come by this week
 ${band()}`);
 
 // pricing
-const {PLAN_INFO,PLAN_CMP,TRIAL_DAYS}=require('../public/plans.js');
+const {PLAN_INFO,PLAN_CMP}=require('../public/plans.js');
 // prices: one EUR list in the database (admin → Plan prices), converted to the visitor's currency by /api/plans and filled in by site.js
-page('/pricing',{title:'Pricing | Stampwise',desc:`Simple plans for small shops. Try Growth free for ${TRIAL_DAYS} days, no payment details.`},`
-<section class="hero"><div class="w" style="text-align:center"><h1>Simple plans. Start free.</h1><p class="lead" style="margin:16px auto 0">Try Growth free for ${TRIAL_DAYS} days. No payment details. After the trial, Starter stays free while we are in early access.</p>
+page('/pricing',{title:'Pricing | Stampwise',desc:`Simple plans for small shops. Try Starter free for ${TRIAL_DAYS} days, no payment details.`},`
+<section class="hero"><div class="w" style="text-align:center"><h1>Simple plans. <em>${TRIAL_DAYS} days free.</em></h1><p class="lead" style="margin:16px auto 0">Every shop starts on Starter, free for ${TRIAL_DAYS} days. No payment details. Then pick a plan. Move up to Growth whenever you want notifications or more staff.</p>
 <p class="cur mu sm" style="margin-top:18px">&nbsp;</p>
-<div class="plans" style="text-align:left">${PLAN_INFO.map(p=>`<div class="plan${p.hot?' hot':''}">${p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="mu sm">${p.sub}</p><div class="pr" data-plan="${p.key}">&nbsp;<small></small></div><ul class="clean">${p.feat.map(tick).join('')}</ul><a class="btn${p.hot?'':' ghost'}" href="/start">Start free</a></div>`).join('')}</div>
+<div class="plans" style="text-align:left">${PLAN_INFO.map(p=>`<div class="plan${p.hot?' hot':''}">${p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="mu sm">${p.sub}</p><div class="pr" data-plan="${p.key}">&nbsp;<small></small></div><ul class="clean">${p.feat.map(tick).join('')}</ul><a class="btn${p.hot?'':' ghost'}" href="/start">${p.key==='starter'?`Start ${TRIAL_DAYS} days free`:'Start free, upgrade later'}</a></div>`).join('')}</div>
 <p class="mu xs" style="margin-top:16px">Prices per month, before tax (tax is added at checkout where it applies). Same plans in every country, shown in your currency. Cancel any time (<a href="/refunds">refund policy</a>).</p></div></section>
 <section class="sec sand"><div class="w"><h2>Compare plans</h2><div class="tbl"><table class="cmp"><thead><tr><th></th>${PLAN_INFO.map(p=>`<th>${p.name}</th>`).join('')}</tr></thead><tbody>${PLAN_CMP.map(r=>`<tr>${r.map((c,i)=>i?`<td>${c==='Yes'?ic('check',20):c==='No'?'<span class="mu">—</span>':c}</td>`:`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></section>${band()}`);
 
@@ -161,19 +170,19 @@ ${band('Try the '+T[k].t.toLowerCase()+' free.')}`)}
 
 // features
 page('/features',{title:'Features | Stampwise',desc:'The counter, notifications, referrals, posters, locations and customer lists: everything a small shop needs to bring regulars back.'},`
-<section class="hero"><div class="w"><h1>Built for a busy counter.</h1><p class="lead">Everything you need to bring customers back, and nothing you have to learn twice.</p><div class="rows">${FEATURES.map(f=>`<a href="/features/${f.slug}"><span class="ti">${ic(f.icon,24)}</span><div><h3>${f.name}</h3><p>${f.p}</p></div>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>${band()}`);
+<section class="hero"><div class="w"><h1>Built for a busy counter.</h1><p class="lead">Everything you need to bring customers back, and nothing you have to learn twice.</p><div class="rows">${FEATURES.map(f=>`<a href="/features/${f.slug}"><h3>${f.name}</h3><p>${f.p}</p>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>${band()}`);
 for(const f of FEATURES)page('/features/'+f.slug,{title:`${f.name} | Stampwise`,desc:f.p},`
 <section class="hero"><div class="w split"><div>${crumbs([['/features','Features'],[null,f.name]])}<h1 style="font-size:clamp(36px,5vw,56px)">${f.h}</h1><p class="lead">${f.p}</p><ul class="clean" style="margin-top:22px">${f.pts.map(tick).join('')}</ul><div style="margin-top:26px"><a class="btn" href="/start">Start free</a></div></div>
 <div>${f.slug==='notifications'?lock('Butter Lane Bakery','2 stamps to go, Riya. Come by for your free slice!'):`<div style="display:grid;place-items:center">${card(f.slug==='referrals'?'stamp':f.slug==='locations'?'membership':f.slug==='customers'?'levels':'prepaid')}</div>`}</div></div></section>
-<section class="sec sand"><div class="w"><h2>More ways to bring them back</h2><div class="rows">${FEATURES.filter(x=>x!==f).slice(0,4).map(x=>`<a href="/features/${x.slug}"><span class="ti">${ic(x.icon,24)}</span><div><h3>${x.name}</h3><p>${x.p}</p></div>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>${band()}`);
+<section class="sec sand"><div class="w"><h2>More ways to bring them back</h2><div class="rows">${FEATURES.filter(x=>x!==f).slice(0,4).map(x=>`<a href="/features/${x.slug}"><h3>${x.name}</h3><p>${x.p}</p>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>${band()}`);
 
 // for your business
 page('/for',{title:'Loyalty cards for your kind of shop | Stampwise',desc:'Card ideas for cafés, bakeries, salons, restaurants, gyms, shops and laundries.'},`
-<section class="hero"><div class="w"><h1>Ideas for your kind of shop.</h1><div class="rows">${FOR.map(f=>`<a href="/for/${f.slug}"><span class="ti">${ic('building-store',24)}</span><div><h3>${f.name}</h3><p>${f.h}</p></div>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>${band()}`);
+<section class="hero"><div class="w"><h1>Ideas for your kind of shop.</h1><div class="rows">${FOR.map(f=>`<a href="/for/${f.slug}"><h3>${f.name}</h3><p>${f.h}</p>${ic('chevron-right',22)}</a>`).join('')}</div></div></section>${band()}`);
 for(const f of FOR)page('/for/'+f.slug,{title:`Loyalty cards for ${f.name.toLowerCase()} | Stampwise`,desc:`${f.h} Three card ideas that work for ${f.name.toLowerCase()}.`},`
 <section class="hero"><div class="w">${crumbs([['/for','For your business'],[null,f.name]])}<h1 style="max-width:18ch">${f.h}</h1><p class="lead">Three card ideas that work for ${f.name.toLowerCase()}:</p>
 <div class="grid g3" style="margin-top:34px">${f.types.map(([k,t])=>`<a class="tc" href="/start?type=${k}">${card(k)}<h3>${t}</h3><p>${T[k].t}</p><span class="more">Make this card</span></a>`).join('')}</div>
-<div class="box" style="margin-top:30px;display:flex;gap:14px;align-items:flex-start">${ic('info-circle',24)}<p><b>Tip:</b> ${f.tip}</p></div></div></section>
+<div class="box" style="margin-top:30px"><p><b>Tip:</b> ${f.tip}</p></div></div></section>
 <section class="sec dark"><div class="w"><h2>Set up in three steps</h2><div class="steps">${['Design your card in the studio','Print your poster','Stamp at the counter'].map((t,i)=>`<div><span class="n">Step ${i+1}</span><h3>${t}</h3></div>`).join('')}</div></div></section>${band()}`);
 
 // blog
@@ -193,11 +202,11 @@ const HELP=[['Get started','rocket',[['How do I create my card?','Open the studi
  ['Your account','settings',[['How do I change my card?','Open Cards & QR, then Customize. Members see the changes as soon as you save.'],['Can I pause the programme?','Yes. In Settings turn on Pause. Stamps and rewards stop until you resume.'],['How do I change my password?','Open Settings, then Account. You can also sign out of every other device there.']]]];
 page('/help',{title:'Help centre | Stampwise',desc:'Answers for shop owners and staff: creating your card, the counter, notifications and your account.'},`
 <section class="hero"><div class="w"><h1>How can we help?</h1><label class="search">${ic('search',22)}<input id="hq" type="search" placeholder="Search, for example: undo a stamp" aria-label="Search help"></label>
-<div class="grid g2" style="margin-top:40px;gap:36px 48px">${HELP.map(([h,i,qs])=>`<section class="hgroup"><h3>${ic(i,24)}${h}</h3><div style="margin-top:8px;border-top:1px solid var(--line)">${qs.map(([q,a])=>`<details><summary>${q}${ic('chevron-down',20)}</summary><p>${a}</p></details>`).join('')}</div></section>`).join('')}</div>
+<div class="grid g2" style="margin-top:40px;gap:36px 48px">${HELP.map(([h,i,qs])=>`<section class="hgroup"><h3>${h}</h3><div style="margin-top:8px;border-top:1px solid var(--line)">${qs.map(([q,a])=>`<details><summary>${q}${ic('chevron-down',20)}</summary><p>${a}</p></details>`).join('')}</div></section>`).join('')}</div>
 <div class="box" style="margin-top:44px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><div><h3>Still stuck?</h3><p class="mu">Email us at support@bunkwise.in. A real person answers.</p></div><a class="btn" href="mailto:support@bunkwise.in">${ic('mail',20)}Email us</a></div></div></section>`);
 
 /* ---------- legal: terms, refunds, privacy. Seller details must match the Paddle account ---------- */
-const WHO='Madhav Raj, a sole proprietor trading as <b>BUNKWISE</b>, Jaipur, Rajasthan, India',MAIL='<a href="mailto:support@bunkwise.in">support@bunkwise.in</a>',UPD='16 December 2026';
+const WHO='Madhav Raj, a sole proprietor trading as <b>BUNKWISE</b>, Jaipur, Rajasthan, India',MAIL='<a href="mailto:support@bunkwise.in">support@bunkwise.in</a>',UPD='17 December 2026';
 const legal=(url,title,desc,secs)=>page(url,{title:title+' | Stampwise',desc},`<section class="sec" style="padding-top:40px"><article class="art"><h1>${title}</h1><p class="mu sm">Last updated ${UPD}</p>
 <div class="toc">${secs.map(([h],i)=>`<a href="#s${i+1}">${i+1}. ${h}</a>`).join('')}</div>${secs.map(([h,b],i)=>`<h2 id="s${i+1}">${i+1}. ${h}</h2>${b}`).join('')}
 <p style="margin-top:40px" class="mu">See also: <a href="/terms">Terms of Service</a> · <a href="/refunds">Refund &amp; Cancellation Policy</a> · <a href="/privacy">Privacy Policy</a> · <a href="/dpa">Data Processing Agreement</a></p></article></section>`);
@@ -206,7 +215,7 @@ legal('/terms','Terms of Service','The terms for using Stampwise, for shops and 
  ['Who we are',`<p>Stampwise (the website at bunkwise.in and the app at loyalty.bunkwise.in) is operated by ${WHO} ("we", "us"). Contact us at ${MAIL}.</p><p>These Terms of Service are our terms and conditions and terms of use. They apply to everyone who uses Stampwise: <b>shops</b> (businesses that create a loyalty card, and their staff) and <b>customers</b> (people who hold a shop's card). By creating an account, using a card or buying a plan, you agree to these terms and to our <a href="/privacy">Privacy Policy</a>. Shops also agree to our <a href="/dpa">Data Processing Agreement</a>, which forms part of these terms. If you use Stampwise for a business, you confirm you may accept these terms on its behalf.</p><p><b>Electronic acceptance.</b> Selecting a button such as "Create account" or "I agree" next to a notice that doing so means you accept these terms is your electronic signature. It binds you as a signed contract would, and no paper signature is needed. We keep a record of the version you accepted, when, and from which IP address and browser.</p>`],
  ['What Stampwise does',`<p>Stampwise lets small shops run digital loyalty cards (stamp, points, levels, prepaid, membership, visit pack and coupon cards). Shops design a card, give stamps or points at the counter, approve customers' requests, send notifications and see their regulars. Customers keep their cards on their phone, in the browser or in Google Wallet, without installing an app.</p>`],
  ['Accounts',`<ul><li>Give accurate details and keep them up to date.</li><li>Keep your password and login codes private. You are responsible for everything done with your account, including by your staff logins.</li><li>Shop accounts must be opened by someone aged 18 or over.</li><li>One customer account per person. Do not create fake accounts or collect stamps you did not earn.</li></ul>`],
- ['Free trial, plans and billing',`<ul><li>New shops get a free trial of ${TRIAL_DAYS} days. No payment details are needed for the trial.</li><li>Paid plans are billed <b>monthly in advance</b> and renew automatically each month until you cancel. Prices are shown on our <a href="/pricing">pricing page</a> and at checkout. They are before tax: sales tax, VAT or GST is added at checkout where it applies.</li><li>We may change prices. We will email you at least 30 days before a change, and it applies from your next billing period.</li><li>If a renewal payment fails, Paddle will retry it. If it still fails, paid features stop until payment is made.</li></ul>`],
+ ['Free trial, plans and billing',`<ul><li>New shops get a free trial of the Starter plan for ${TRIAL_DAYS} days. No payment details are needed for the trial.</li><li>When the trial ends, your dashboard is locked until you pick a paid plan: you cannot give stamps, approve requests, see your customer list, send notifications or change your card. Your customers can still open their cards. Nothing is deleted.</li><li>Paid plans are billed <b>monthly in advance</b> and renew automatically each month until you cancel. Prices are shown on our <a href="/pricing">pricing page</a> and at checkout. They are before tax: sales tax, VAT or GST is added at checkout where it applies.</li><li>We may change prices. We will email you at least 30 days before a change, and it applies from your next billing period.</li><li>If a renewal payment fails, Paddle will retry it. If it still fails, paid features stop until payment is made.</li></ul>`],
  ['Payments',PADDLE_MOR+`<p>We never see or store your card details.</p>`],
  ['Cancellation and refunds',`<p>You can cancel any time from <b>Plan &amp; billing → Manage subscription</b> in your dashboard, or by emailing us. Your plan stays active until the end of the month you have paid for, and you will not be charged again. Payments are non-refundable except as set out in our <a href="/refunds">Refund &amp; Cancellation Policy</a>.</p>`],
  ['Rewards are offered by shops',`<p>Each shop decides its own card, rewards, offers and rules, and is solely responsible for honouring them, for the messages it sends and for following consumer, advertising and data protection law. We are not a party to any reward or offer between a shop and its customers. A shop can approve, refuse or undo stamps.</p>`],

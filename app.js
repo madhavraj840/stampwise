@@ -11,7 +11,7 @@ const app=express();app.locals.pool=pool;
 app.disable('x-powered-by');
 app.set('trust proxy',+(process.env.TRUST_PROXY??1)); // proxies in front of the app; wrong value = limits see the wrong IP
 app.use(express.json({limit:'1mb',verify:(req,res,buf)=>{if(req.url.startsWith('/api/paddle/'))req.raw=buf}}));
-const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://*.paddle.com; style-src 'self' 'unsafe-inline' https://*.paddle.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://*.tile.openstreetmap.org https://*.paddle.com; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.paddle.com; frame-src https://www.openstreetmap.org https://*.paddle.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://*.paddle.com; style-src 'self' 'unsafe-inline' https://*.paddle.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://*.tile.openstreetmap.org https://*.paddle.com; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.paddle.com; frame-src https://www.openstreetmap.org https://*.paddle.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':CSP,'Permissions-Policy':'camera=(self), microphone=(), geolocation=(self)'});
   if(PROD)r.set('Strict-Transport-Security','max-age=31536000');n()});
 
@@ -19,7 +19,7 @@ const q=(s,p)=>pool.query(s,p).then(r=>r.rows), one=async(s,p)=>(await q(s,p))[0
 const err=(status,message,code)=>Object.assign(new Error(message),{status,code});
 const h=fn=>(req,res,next)=>fn(req,res,next).catch(next);
 const sha=t=>crypto.createHash('sha256').update(t).digest('hex');
-const {COUNTRIES,normPhone}=require('./public/countries.js');const {roundUp}=require('./public/plans.js'); // normPhone(text, shop country) → '+<code><number>' or null
+const {COUNTRIES,normPhone}=require('./public/countries.js');const {roundUp,TRIAL_DAYS}=require('./public/plans.js'); // normPhone(text, shop country) → '+<code><number>' or null
 // "today" in the shop's own time zone. sh = the SQL parameter holding the shop id (written here, never user input)
 const TZ=sh=>`(select timezone from shops where id=${sh})`,DAY=sh=>`(now() at time zone ${TZ(sh)})::date`,
   TODAY=sh=>`(date_trunc('day',now() at time zone ${TZ(sh)}) at time zone ${TZ(sh)})`;
@@ -79,21 +79,40 @@ async function sendMail(to,subject,text){
   if(!r.ok){console.error('brevo',r.status,(await r.text().catch(()=>'')).slice(0,300));throw err(502,'Could not send the email. Please try again in a minute.')}
 }
 /* ---- one-time codes by email: a 6-digit code (or a long secret for reset links). Only a hash is stored; the row id is the
-   "ticket" the browser keeps. 15 minutes (reset links 30), 5 tries, single use. At most 5 emails per address per hour ---- */
+   "ticket" the browser keeps. 15 minutes (reset links 30), 3 tries, single use.
+   Email limits (Brevo free = 300 a day): one email per address per 30s, 5 per address an hour, 20 per IP a day, MAIL_DAILY_CAP in all.
+   Fake or throwaway addresses (test@…, example.com, mailinator…) and domains without mail servers are refused before sending. ---- */
 const mask=e=>e.replace(/^(.)[^@]*(@.*)$/,'$1•••$2');
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-async function sendCode(purpose,subject,to,{newEmail=null,mins=15,secret,subjectLine,body}){
+const WAIT=30,DAY_CAP=+process.env.MAIL_DAILY_CAP||250;
+const FAKE_DOM=/(^|\.)(example\.(com|net|org)|test\.com|test|invalid|localhost|example|local|mailinator\.com|yopmail\.com|guerrillamail\.[a-z]+|sharklasers\.com|10minutemail\.[a-z]+|temp-?mail\.[a-z]+|tempmail[a-z]*\.[a-z]+|throwawaymail\.com|trashmail\.[a-z]+|maildrop\.cc|dispostable\.com|getnada\.com|fakeinbox\.com|mailnesia\.com|mohmal\.com|emailondeck\.com)$/,
+  FAKE_USER=/^(test\d*|testing|tester|asdf+|qwerty|fake|abc|abcd|xyz|a+|aa+|example|sample|demo|none|null|noreply|no-reply|nobody|spam)$/;
+async function realEmail(e){
+  const[u,d]=e.split('@');if(!EMAIL.test(e)||FAKE_DOM.test(d)||FAKE_USER.test(u))throw err(400,'Use your real email address. We send a code to it.','BAD_EMAIL');
+  // no mail servers = the code can never arrive. Only a clear "no" blocks; a slow or failed lookup lets it through
+  const mx=await Promise.race([require('dns').promises.resolveMx(d).catch(x=>x.code==='ENOTFOUND'||x.code==='ENODATA'?[]:null),new Promise(r=>setTimeout(r,2500,null))]);
+  if(mx&&!mx.some(m=>m.exchange))throw err(400,`${d} cannot receive email. Check the spelling.`,'BAD_EMAIL');
+}
+async function sendCode(purpose,subject,to,{newEmail=null,mins=15,secret,subjectLine,body,ip}){
+  await realEmail(to);
+  const wait=await one(`select ceil(extract(epoch from reset_at-now()))::int s from rate_limits where k=$1 and reset_at>now()`,['mail-wait:'+to]);
+  if(wait)throw err(429,`Wait ${wait.s} seconds before asking for a new code.`,'COOLDOWN');
   await bump('mail:'+to,5,3600);
+  if(ip)await bump('mail-ip:'+ipKey(ip),20,86400);
+  await bump('mail-day',DAY_CAP,86400).catch(()=>{throw err(503,'We cannot send more emails today. Please try again tomorrow or email support@bunkwise.in.','MAIL_FAILED')});
+  await bump('mail-wait:'+to,1,WAIT);
   const id=crypto.randomBytes(18).toString('base64url'),code=secret||String(crypto.randomInt(100000,1000000));
   await q(`insert into email_codes(id,purpose,subject_id,email,code_hash,expires_at) values($1,$2,$3,$4,$5,now()+make_interval(mins=>$6))`,[id,purpose,subject,newEmail,sha(SECRET+code),mins]);
-  await sendMail(to,subjectLine||`${code} is your ${BRAND} code`,body?body(code,id):`Your ${BRAND} code is ${code}\n\nIt works for ${mins} minutes. If you did not ask for it, ignore this email.`);
-  return {ticket:id,sent_to:mask(to)};
+  try{await sendMail(to,subjectLine||`${code} is your ${BRAND} code`,body?body(code,id):`Your ${BRAND} code is ${code}\n\nIt works for ${mins} minutes. If you did not ask for it, ignore this email.`)}
+  catch(e){await q('delete from email_codes where id=$1',[id]);await q('delete from rate_limits where k=$1',['mail-wait:'+to]);
+    throw err(e.status||502,'We could not send the email. Check the address, try again in a minute, or email support@bunkwise.in.','MAIL_FAILED')}
+  return {ticket:id,sent_to:mask(to),expires_at:new Date(Date.now()+mins*6e4).toISOString(),resend_in:WAIT};
 }
 async function useCode(ticket,code,purpose){
-  const r=await one(`update email_codes set tries=tries+1 where id=$1 and purpose=$2 and used_at is null and expires_at>now() and tries<5 returning *`,[String(ticket||'').slice(0,64),purpose]);
+  const r=await one(`update email_codes set tries=tries+1 where id=$1 and purpose=$2 and used_at is null and expires_at>now() and tries<3 returning *`,[String(ticket||'').slice(0,64),purpose]);
   if(!r)throw err(400,'This code has expired. Ask for a new one.','CODE_EXPIRED');
   const a=Buffer.from(r.code_hash),b=Buffer.from(sha(SECRET+String(code||'').trim()));
-  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))throw err(400,r.tries>=5?'Too many wrong codes. Ask for a new one.':'That code is not right. Check the email and try again.',r.tries>=5?'CODE_EXPIRED':undefined);
+  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))throw err(400,r.tries>=3?'Too many wrong codes. Ask for a new one.':`That code is not right. ${3-r.tries} ${3-r.tries===1?'try':'tries'} left.`,r.tries>=3?'CODE_EXPIRED':undefined);
   if(!await one('update email_codes set used_at=now() where id=$1 and used_at is null returning 1',[r.id]))throw err(400,'This code was already used.','CODE_EXPIRED');
   return r;
 }
@@ -133,7 +152,7 @@ app.post('/api/auth/login',dbLimit('login',20,600),h(async(req,res)=>{
   let c=(email&&await one('select * from customers where email=$1',[email]))||(phone&&await one('select * from customers where phone=$1',[phone]));
   if(c){
     if(c.status!=='active')throw err(403,'This account is blocked. Contact the shop.');
-    if(c.email)return res.json(await sendCode('customer_login',c.id,c.email,{}));
+    if(c.email)return res.json(await sendCode('customer_login',c.id,c.email,{ip:req.ip}));
     // ponytail: a phone-only account opens with its number alone (same as before emails). Closing this needs SMS/WhatsApp codes.
     startSession(res,'customer',c);return res.json({customer:pubC(c)});
   }
@@ -153,7 +172,7 @@ app.post('/api/auth/verify',dbLimit('verify',30,600),h(async(req,res)=>{
 app.post('/api/me/email',C,h(async(req,res)=>{
   const e=custEmail(req.body.email);if(!e)throw err(400,'Enter your email');
   if(await one('select 1 from customers where email=$1 and id<>$2',[e,req.uid]))throw err(409,'This email is already used by another account');
-  res.json(await sendCode('customer_email',req.uid,e,{newEmail:e}));
+  res.json(await sendCode('customer_email',req.uid,e,{ip:req.ip,newEmail:e}));
 }));
 app.post('/api/me/email/verify',C,h(async(req,res)=>{
   const r=await useCode(req.body.ticket,req.body.code,'customer_email');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
@@ -382,17 +401,18 @@ app.post('/api/shop/signup',dbLimit('signup',10,3600),h(async(req,res)=>{
   if(name.length<2)throw err(400,'Enter your shop name');
   if(b.agree!==true)throw err(400,'Please tick the box to agree to the Terms of Service and Data Processing Agreement');
   if(pwProblem(pw))throw err(400,'Password must be '+pwProblem(pw));
+  await realEmail(email);
   const g=await region({country:b.country||'IN',currency:b.currency||'INR',timezone:b.timezone||'Asia/Kolkata'});
   // an unconfirmed sign-up never got in, so a new sign-up with the same email replaces it (nobody can hold an email they do not own)
   await q('delete from shops where email=$1 and email_verified_at is null',[email]);
   if(await one('select 1 from shops where email=$1',[email]))throw err(409,'This email is already registered. Log in instead.');
   if(await one('select 1 from shop_staff where email=$1',[email]))throw err(409,'This email is used by a staff login. Use another email for your shop.');
-  let s;for(let i=0;i<5&&!s;i++)try{s=await one('insert into shops(slug,code,name,email,pass_hash,phone,country,currency,timezone) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id',
-    [slugify(name),genCode(),name,email,await hashPw(pw),normPhone(b.phone,g.country),g.country,g.currency,g.timezone])}catch(e){if(e.code!=='23505')throw e}
+  let s;for(let i=0;i<5&&!s;i++)try{s=await one('insert into shops(slug,code,name,email,pass_hash,phone,country,currency,timezone,trial_ends) values($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+make_interval(days=>$10)) returning id',
+    [slugify(name),genCode(),name,email,await hashPw(pw),normPhone(b.phone,g.country),g.country,g.currency,g.timezone,TRIAL_DAYS])}catch(e){if(e.code!=='23505')throw e}
   if(!s)throw err(500,'Could not create shop, try again');
   await agree(req,s.id,'signup');
   await studioCard(s.id,b.card);
-  res.json({verify:true,...await sendCode('shop_verify',s.id,email,{})});
+  res.json({verify:true,...await sendCode('shop_verify',s.id,email,{ip:req.ip})});
 }));
 app.post('/api/shop/login',dbLimit('shop-login',15,600),dbLimit('shop-login-email',10,900,req=>cleanEmail(req.body.email)),h(async(req,res)=>{
   const s=await one('select id,email,pass_hash,token_ver,status,email_verified_at from shops where email=$1',[cleanEmail(req.body.email)]);
@@ -403,7 +423,7 @@ app.post('/api/shop/login',dbLimit('shop-login',15,600),dbLimit('shop-login-emai
     clear(res,'shop');startSession(res,'staff',st);return res.json({ok:true,staff:true})}
   if(!await checkPw(String(req.body.password||''),s.pass_hash))throw err(401,'Wrong email or password');
   if(s.status!=='active')throw err(403,'This shop account is suspended. Email support@bunkwise.in.');
-  if(!s.email_verified_at)return res.json({verify:true,...await sendCode('shop_verify',s.id,s.email,{})});
+  if(!s.email_verified_at)return res.json({verify:true,...await sendCode('shop_verify',s.id,s.email,{ip:req.ip})});
   clear(res,'staff');startSession(res,'shop',s);res.json({ok:true});
 }));
 app.post('/api/shop/verify',dbLimit('verify',30,600),h(async(req,res)=>{
@@ -417,7 +437,7 @@ app.post('/api/shop/logout',(req,res)=>{clear(res,'shop');clear(res,'staff');res
    has an account, so nobody can find out which emails are registered */
 app.post('/api/shop/forgot',dbLimit('reset',5,3600),h(async(req,res)=>{
   const email=shopEmail(req.body.email),s=await one('select id from shops where email=$1',[email]);
-  if(s)await sendCode('shop_reset',s.id,email,{mins:30,secret:crypto.randomBytes(24).toString('base64url'),subjectLine:`Reset your ${BRAND} password`,
+  if(s)await sendCode('shop_reset',s.id,email,{ip:req.ip,mins:30,secret:crypto.randomBytes(24).toString('base64url'),subjectLine:`Reset your ${BRAND} password`,
     body:(code,id)=>`Someone (hopefully you) asked to reset the password of your ${BRAND} shop account.\n\nChoose a new password here (the link works once, for 30 minutes):\n${BASE(req)}/shop#reset=${id}.${code}\n\nIf it was not you, ignore this email: your password stays the same.`})
     .catch(e=>console.error('reset mail:',e.message));
   res.json({ok:true});
@@ -430,20 +450,26 @@ app.post('/api/shop/reset',dbLimit('verify',30,600),h(async(req,res)=>{
   if(!s||s.status!=='active')throw err(403,'This shop account is suspended. Email support@bunkwise.in.');
   startSession(res,'shop',s);res.json({ok:true});
 }));
-const S=auth('shop');
+/* ---- plans. What a shop has now: its paid plan while paid_until is ahead, else Starter during the free trial (TRIAL_DAYS from sign-up),
+   else nothing: the shop is locked. A locked shop can only sign in, pay, and manage its account; its customers' cards keep working,
+   but stamps, approvals, the customer list, notifications and card changes wait until it pays ---- */
+const PLANS={starter:{staff:1,msgs:0},growth:{staff:5,msgs:2},premium:{staff:15,msgs:4}},RANK=Object.keys(PLANS);
+const planOf=s=>{const now=Date.now();return s.paid_until&&new Date(s.paid_until)>now&&PLANS[s.plan]?s.plan:new Date(s.trial_ends)>now?'starter':null};
+const shopPlan=async id=>planOf(await one('select plan,trial_ends,paid_until from shops where id=$1',[id])||{});
+const limitsOf=async id=>{const p=await shopPlan(id);return{plan:p,...PLANS[p]}};
+const LOCKED='Your free trial has ended. Pick a plan in Plan & billing to keep using Stampwise.';
+// ponytail: one small indexed read per request; fold it into the session check if it ever shows up in timings
+const paid=h(async(req,res,next)=>{if(!await shopPlan(req.uid))throw err(402,LOCKED,'LOCKED');next()});
+const S0=auth('shop'),S=[S0,paid]; // S0: allowed while locked (pay, account). S: everything else
 /* counter access: the owner, or one of the shop's staff. req.uid = the shop either way; req.staff = the staff id (null = owner).
    Staff can give and undo their own stamps, approve requests and give rewards; everything else stays owner-only (S) */
-const SC=h(async(req,res,next)=>{
+const SC0=h(async(req,res,next)=>{
   const id=await whoIs(req,res,'shop');if(id){req.uid=id;req.staff=null;return next()}
   const sid=await whoIs(req,res,'staff'),st=sid&&await one('select shop_id from shop_staff where id=$1',[sid]);
   if(!st){clear(res,'staff');return res.status(401).json({error:'Please sign in'})}
   req.uid=st.shop_id;req.staff=sid;next()});
+const SC=[SC0,paid];
 const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
-/* ---- plans. What a shop gets now = the best of: its paid plan (while paid_until is ahead), Growth during the trial, free Starter.
-   ponytail: billing is off (manual payments set paid_until from admin); checkout + lock-out come with Razorpay/Paddle ---- */
-const PLANS={starter:{staff:1,msgs:0},growth:{staff:5,msgs:2},premium:{staff:15,msgs:4}},RANK=Object.keys(PLANS);
-const planOf=s=>{const now=Date.now();return RANK[Math.max(0,new Date(s.trial_ends)>now?1:0,s.paid_until&&new Date(s.paid_until)>now?RANK.indexOf(s.plan):0)]};
-const limitsOf=async id=>{const s=await one('select plan,trial_ends,paid_until from shops where id=$1',[id]);return{plan:planOf(s),...PLANS[planOf(s)]}};
 /* prices: one EUR list (admin → Plan prices), shown in the visitor's currency, before tax.
    ponytail: rates from open.er-api.com once a day per server instance; EUR if they can't be fetched. Paddle checkout must charge the same rounded amounts */
 let priceCache,rates={t:0,r:{EUR:1}};
@@ -469,13 +495,13 @@ async function syncSub(subId,shopId){const sub=await paddle('/subscriptions/'+en
   await q(`update shops set paddle_sub=$2,paddle_customer=$3,plan=$4,paid_until=case when $5::timestamptz is null then least(paid_until,now()) else $5 end where id=$1`,
     [id,sub.id,sub.customer_id,plan,live?sub.current_billing_period.ends_at:null]);return plan}
 // straight after checkout: the browser sends the transaction id; Paddle says which shop and subscription it is
-app.post('/api/shop/paddle/confirm',S,h(async(req,res)=>{if(!PADDLE)throw err(404,'Not found');
+app.post('/api/shop/paddle/confirm',S0,h(async(req,res)=>{if(!PADDLE)throw err(404,'Not found');
   const t=await paddle('/transactions/'+encodeURIComponent(String(req.body.txn||'').slice(0,64)));
   if(String(t.custom_data?.shop_id)!==String(req.uid))throw err(403,'That payment is for another shop');
   if(!t.subscription_id)return res.json({ok:true,pending:true}); // the webhook finishes it
   res.json({ok:true,plan:await syncSub(t.subscription_id,req.uid)})}));
 // Paddle's customer portal: cancel, change card, invoices
-app.post('/api/shop/paddle/portal',S,h(async(req,res)=>{const s=await one('select paddle_customer,paddle_sub from shops where id=$1',[req.uid]);
+app.post('/api/shop/paddle/portal',S0,h(async(req,res)=>{const s=await one('select paddle_customer,paddle_sub from shops where id=$1',[req.uid]);
   if(!PADDLE||!s.paddle_customer)throw err(404,'No subscription yet');
   const p=await paddle(`/customers/${s.paddle_customer}/portal-sessions`,{subscription_ids:s.paddle_sub?[s.paddle_sub]:[]});res.json({url:p.urls.general.overview})}));
 // webhook (Paddle → Notifications → destination https://<site>/api/paddle/webhook, subscription events). Signature: HMAC-SHA256 of "ts:body"
@@ -494,7 +520,11 @@ app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req
 const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
-app.get('/api/shop/sync',SC,h(async(req,res)=>{
+app.get('/api/shop/sync',SC0,h(async(req,res)=>{
+  // locked (trial over, not paid): only the shop itself is sent, and the dashboard shows Plan & billing
+  if(!await shopPlan(req.uid)){const me=await one(`select ${ME} from shops where id=$1`,[req.uid]);if(!me)throw err(401,'Please sign in');
+    Object.assign(me,{eff:null,locked:true,limits:{staff:0,msgs:0},paddle:paddleFor(me),legal_ver:LEGAL_VER,scan_url:`${BASE(req)}/s/${me.slug}`});if(req.staff)me.staff=await one('select id,name from shop_staff where id=$1',[req.staff]);
+    return res.set('Cache-Control','private, no-cache').json({me,rewards:[],tiers:[],pending:[],cards:[],claims:[],c:null,l:null,more:false})}
   // cursor = "time|id". Normal sync re-reads the last 5 s (catches slow commits); a "more" page (p=1) continues strictly after the cursor,
   // so thousands of rows with the same timestamp (e.g. after a migration) still page through
   const id=req.uid,full=req.query.full==='1',L=2000,page=req.query.p==='1',
@@ -864,17 +894,17 @@ app.delete('/api/shop/customers/:id(\\d{1,9})',S,h(async(req,res)=>{
 }));
 /* ---- account ---- */
 const reauth=async(req)=>{const s=await one('select * from shops where id=$1',[req.uid]);if(!await checkPw(String(req.body.current||''),s.pass_hash))throw err(401,'Current password is wrong');return s};
-app.post('/api/shop/password',S,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
+app.post('/api/shop/password',S0,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
   await reauth(req);const pw=String(req.body.password||'');if(pwProblem(pw))throw err(400,'New password must be '+pwProblem(pw));
   // bumping token_ver signs out every other device; this one gets a fresh cookie
   startSession(res,'shop',await one('update shops set pass_hash=$2,token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid,await hashPw(pw)]));res.json({ok:true});
 }));
-app.post('/api/shop/email',S,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
+app.post('/api/shop/email',S0,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
   await reauth(req);const email=shopEmail(req.body.email);
   if(await one('select 1 from shops where email=$1 and id<>$2',[email,req.uid]))throw err(409,'This email is already registered');
-  res.json(await sendCode('shop_email',req.uid,email,{newEmail:email})); // the new address must be confirmed first
+  res.json(await sendCode('shop_email',req.uid,email,{ip:req.ip,newEmail:email})); // the new address must be confirmed first
 }));
-app.post('/api/shop/email/verify',S,h(async(req,res)=>{
+app.post('/api/shop/email/verify',S0,h(async(req,res)=>{
   const r=await useCode(req.body.ticket,req.body.code,'shop_email');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
   try{await q('update shops set email=$2 where id=$1',[req.uid,r.email])}catch(e){if(e.code==='23505')throw err(409,'This email is already registered');throw e}
   res.json({ok:true});
@@ -884,12 +914,12 @@ app.post('/api/shop/email/verify',S,h(async(req,res)=>{
 const renewing=async s=>{if(!PADDLE||!s.paddle_sub)return false;const sub=await paddle('/subscriptions/'+encodeURIComponent(s.paddle_sub));
   return ['active','trialing','past_due'].includes(sub.status)&&sub.scheduled_change?.action!=='cancel'};
 const RENEWING='Cancel your subscription first (Plan → Manage subscription). You can delete your account once it is cancelled.';
-app.post('/api/shop/delete',S,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
+app.post('/api/shop/delete',S0,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=>{
   const s=await one('select id,name,email,paddle_sub from shops where id=$1',[req.uid]);if(await renewing(s))throw err(409,RENEWING);
-  res.json(await sendCode('shop_delete',s.id,s.email,{subjectLine:`Confirm deleting your ${BRAND} account`,
+  res.json(await sendCode('shop_delete',s.id,s.email,{ip:req.ip,subjectLine:`Confirm deleting your ${BRAND} account`,
     body:c=>`Your code to delete the ${BRAND} account for ${s.name} is ${c}\n\nThis permanently deletes your card, customer list, rewards, staff logins and history. It works for 15 minutes.\n\nIf you did not ask for this, do not share the code, and change your password.`}));
 }));
-app.post('/api/shop/delete/confirm',S,h(async(req,res)=>{
+app.post('/api/shop/delete/confirm',S0,h(async(req,res)=>{
   const r=await useCode(req.body.ticket,req.body.code,'shop_delete');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
   const s=await one('select id,name,email,paddle_sub from shops where id=$1',[req.uid]);if(!s)throw err(404,'Account not found');if(await renewing(s))throw err(409,RENEWING);
   await q('delete from shops where id=$1',[s.id]); // every shop table cascades
@@ -899,9 +929,9 @@ app.post('/api/shop/delete/confirm',S,h(async(req,res)=>{
   res.json({ok:true});
 }));
 // an existing shop accepts the current Terms + DPA (the one-time "I agree" screen). The version must match, so an old open tab cannot accept an older text
-app.post('/api/shop/agree',S,h(async(req,res)=>{if(req.body?.version!==LEGAL_VER)throw err(409,'The agreement was updated. Reload the page to read the latest version.');
+app.post('/api/shop/agree',S0,h(async(req,res)=>{if(req.body?.version!==LEGAL_VER)throw err(409,'The agreement was updated. Reload the page to read the latest version.');
   await agree(req,req.uid,'prompt');res.json({ok:true,version:LEGAL_VER})}));
-app.post('/api/shop/logout-all',S,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
+app.post('/api/shop/logout-all',S0,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
 /* ---- notifications composer: who can be reached, and sending (owner only). 2 a week, never at night (shop's time 9:00 to 21:00) ---- */
 const AUD={all:'true',active:"k.last_visit>now()-interval '30 days'",lapsed:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",
   ready:"exists(select 1 from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned')"};
@@ -933,7 +963,7 @@ app.put('/api/shop/location',S,h(async(req,res)=>{const{lat,lng}=req.body||{};
   if(lat===null&&lng===null){await q('update shops set lat=null,lng=null where id=$1',[req.uid]);return res.json({ok:true})}
   if(!(Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180))throw err(400,'Pick your shop on the map');
   await q('update shops set lat=$2,lng=$3 where id=$1',[req.uid,+lat.toFixed(6),+lng.toFixed(6)]);res.json({ok:true})}));
-app.post('/api/shop/push',SC,limit('push',20,36e5,req=>req.uid),h(async(req,res)=>{
+app.post('/api/shop/push',SC0,limit('push',20,36e5,req=>req.uid),h(async(req,res)=>{
   const b=req.body||{},e=String(b.endpoint||''),k=b.keys||{};
   if(!webpush||e.length>800||!PUSH_HOST.test(e)||!/^[\w-]{20,200}$/.test(k.p256dh||'')||!/^[\w-]{8,100}$/.test(k.auth||''))throw err(400,'Notifications are not available');
   await q(`with a as(insert into push_subs(endpoint,shop_id,p256dh,auth) values($1,$2,$3,$4) on conflict(endpoint) do update set shop_id=$2,p256dh=$3,auth=$4)
@@ -954,7 +984,7 @@ app.get('/api/cron/daily',h(async(req,res)=>{
     and k.stamps>0 and k.removed_at is null and coalesce(k.last_visit,k.created_at)<now()-make_interval(months=>s.stamp_expiry_months) returning 1`);
   // birthday stamps: once a year, at the start of the birthday week (the 7 days up to the birthday) in the shop's time zone.
   // bday_year = the year of that birthday, so a 2 January birthday given on 28 December is not given again on 1 January
-  const bd=await q(`with t as(select id,birthday_stamps n,(now() at time zone timezone)::date d0 from shops where birthday_stamps>0 and status='active' and not paused),
+  const bd=await q(`with t as(select id,birthday_stamps n,(now() at time zone timezone)::date d0 from shops where birthday_stamps>0 and status='active' and not paused and (trial_ends>now() or paid_until>now())),
     x as(select k.customer_id,t.id shop_id,t.n,extract(year from g)::int y from t join cards k on k.shop_id=t.id and k.removed_at is null
       join customers c on c.id=k.customer_id and c.status='active' and c.birthday is not null
       cross join lateral generate_series(t.d0,t.d0+6,interval '1 day') g

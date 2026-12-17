@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23122D40'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F5F8FA' stroke-width='3'/%3E%3C/svg%3E"><title>Stampwise</title><meta name="theme-color" content="#F5F8FA"><link rel="stylesheet" href="/theme.css?v=20261211b"><link rel="stylesheet" href="/app.css?v=20261217b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><script src="/theme.js?v=20261217p"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise</title><meta name="theme-color" content="#FFFFFF"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261217s"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
-<script src="/brand.js"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261215"></script><script src="/cards.js?v=20261210"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261210"></script>
 <script>
 let me,data,rw,note,draft={},rtab='claim';
 const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
@@ -15,7 +15,7 @@ const MSG={joined:'You joined the card. Show your QR at the counter when you pay
   full:'Your card is full. Redeem your reward to start a new card.',hour_limit:'You have already asked twice this hour. Please try again later.',day_limit:'You have reached today\'s limit of stamp requests. Try again tomorrow.'};
 const logoUrl=c=>c.logo_ver?`/api/logo/${c.shop_id||c.id}?v=${c.logo_ver}`:'';
 /* top bar: wordmark on top-level screens, a labelled Back button on inner screens */
-const mast=(t,side)=>`<header class="bar-top"><span class="word">${BRAND}</span><span class="t"></span><span class="side">${side||''}</span></header>`;
+const mast=(t,side)=>`<header class="bar-top">${LOGO}<span class="t"></span><span class="side">${side||''}</span>${TT}</header>`;
 const backBar=(label,title)=>`<header class="bar-top"><a class="back" href="#home" aria-label="Back to ${esc(label)}">${ic('arrow-left',22)}<span>${esc(label)}</span></a><span class="t" style="text-align:center">${esc(title||'')}</span><span class="side" style="min-width:90px"></span></header>`;
 
 /* ---------- join / sign in ----------
@@ -32,13 +32,10 @@ async function loginView(step){
   if(!draft.cc){if(!shop&&geo===undefined)geo=(await api('/api/geo').catch(()=>({}))).country;draft.cc=[shop?.country,geo,'IN'].find(c=>COUNTRIES.some(x=>x.cc===c))}
   draft.mode=draft.mode||(store.get('known')?'back':'new');draft.how=draft.how||'email';
   if(step==='code'){
-    app.innerHTML=`<header class="bar-top"><button class="back" id="ed" aria-label="Back">${ic('arrow-left',22)}<span>Back</span></button><span class="t"></span><span class="side" style="min-width:90px"></span></header><main class="auth">
-      <h1>Check your email</h1><p class="mu" style="margin:6px 0 20px">You already have a card with us. To open it, enter the 6-digit code we sent to <b>${esc(draft.sent_to)}</b>. It works for 15 minutes.</p>
-      <label class="lbl" for="code">Code</label>${codeBox()}<button class="btn big full" id="ok" data-busy="Checking code…">Open my card</button>
-      <p style="text-align:center;margin-top:14px"><button class="sm" id="again" style="background:none;border:0;padding:10px;text-decoration:underline;cursor:pointer">Send a new code</button></p><p class="sm mu" style="text-align:center">No email? Check your spam folder.</p></main>`;
-    $('#ed').onclick=()=>loginView();$('#again').onclick=()=>send(true);$('#code').focus();
-    const ok=async()=>{const b=$('#ok');b.disabled=true;try{await api('/api/auth/verify','POST',{ticket:draft.ticket,code:$('#code').value});done()}catch(x){toast(x.message);b.disabled=false;if(x.code==='CODE_EXPIRED')$('#code').value=''}};
-    $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});return}
+    app.innerHTML=`<header class="bar-top"><button class="back" id="ed" aria-label="Back">${ic('arrow-left',22)}<span>Back</span></button><span class="t"></span><span class="side" style="min-width:90px"></span></header><main class="auth" id="ib"></main>`;
+    $('#ed').onclick=()=>loginView();
+    inboxView($('#ib'),{t:draft.t,go:'Open my card',verify:async code=>{await api('/api/auth/verify','POST',{ticket:draft.ticket,code});done()},
+      resend:async()=>{const r=await api('/api/auth/login','POST',draft.req);draft.ticket=r.ticket;draft.t=r;return r},change:()=>{draft.mode='back';loginView()}});return}
   const nw=draft.mode==='new',yr=n=>{const d=new Date();d.setFullYear(d.getFullYear()-n);return d.toISOString().slice(0,10)};
   app.innerHTML=`${mast()}<main class="auth">${shop?`<div class="logohead" style="margin-bottom:8px">${shop.logo_ver?`<img class="logo" alt="" src="/api/logo/${shop.id}?v=${shop.logo_ver}">`:''}<span class="lbl">Joining ${esc(shop.name)}</span></div>`:'<span class="lbl">Welcome</span>'}<h1>Collect stamps. Win rewards.</h1>${shop&&refFor(slug)?`<div class="fnote">${ic('gift',22)}<span>A friend invited you to ${esc(shop.name)}. Join and get your first stamp!</span></div>`:''}
     ${shop?.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(shop.name)} has paused its loyalty program. You can still create your card now.</div></div>`:''}
@@ -64,8 +61,8 @@ async function send(again){
   if(nw&&(draft.nm||'').trim().length<2)return toast('Add your name');
   const bd=$('#bd');if(nw&&bd&&(bd.validity.badInput||draft.bd&&(draft.bd<bd.min||draft.bd>bd.max)))return toast('Enter a valid birthday, or leave it empty');
   const b=$('#go')||$('#again');if(b)b.disabled=true;
-  try{const r=await api('/api/auth/login','POST',nw?{join:true,name:draft.nm,email,phone,birthday:draft.bd||null,terms:true,marketing:false}:{email,phone});
-    if(r.ticket){draft.ticket=r.ticket;draft.sent_to=r.sent_to;if(again)toast('New code sent');return loginView('code')}done()}
+  try{const body=nw?{join:true,name:draft.nm,email,phone,birthday:draft.bd||null,terms:true,marketing:false}:{email,phone},r=await api('/api/auth/login','POST',body);
+    if(r.ticket){draft.ticket=r.ticket;draft.t=r;draft.req=body;return loginView('code')}done()}
   catch(x){toast(x.message);if(b)b.disabled=false;if(x.code==='NOT_FOUND'){draft.mode='new';loginView()}}
 }
 function done(){store.set('known',1);draft={};boot()}

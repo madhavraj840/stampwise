@@ -2,21 +2,21 @@
 (()=>{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const h=$('.hdr');if(h){const f=()=>h.classList.toggle('sc',scrollY>8);addEventListener('scroll',f,{passive:true});f()}
-// hero: tap the card to give a stamp
-const st=$('#stage .front');
-if(st){let n=st.querySelectorAll('.wc-dots i.on').length;const dots=st.querySelectorAll('.wc-dots i'),t=$('#stage .toast'),hint=$('#stage .hint');
-  const give=()=>{if(n>=dots.length){dots.forEach((d,i)=>{if(i>=2){d.className=i===dots.length-1?'gift':'';d.innerHTML=i===dots.length-1?GIFT:''}});n=2;const ft=st.querySelector('.wc-foot .r b');if(ft)ft.textContent=(dots.length-n)+' more to a free slice';t.classList.remove('on');return}
-    const d=dots[n];d.className='on pressed';d.innerHTML=STAR;n++;
-    const kv=st.querySelector('.wc-kv b');if(kv)kv.textContent=n+' / '+dots.length;const ft=st.querySelector('.wc-foot .r b');if(ft)ft.textContent=n===dots.length?'Free slice ready':(dots.length-n)+' more to a free slice';
-    if(n===dots.length){t.querySelector('b').textContent='Reward ready!';t.querySelector(':scope>div>span').textContent='Free cake slice. Show this at the counter.'}
-    else{t.querySelector('b').textContent='Stamp added';t.querySelector(':scope>div>span').textContent=(dots.length-n)+' more for a free cake slice'}
-    t.classList.add('on');clearTimeout(give.t);give.t=setTimeout(()=>t.classList.remove('on'),2200);if(hint)hint.style.opacity=0};
-  const STAR=st.dataset.star,GIFT=st.dataset.gift;st.addEventListener('click',give);st.setAttribute('role','button');st.tabIndex=0;st.setAttribute('aria-label','Tap to add a stamp');
-  st.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();give()}})}
-// card type picker
-$$('.types').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-  $$('.typeview').forEach(v=>v.hidden=v.dataset.type!==b.dataset.type)}));
+// home: tap the shop poster to give a stamp. The stamp drops, squashes on impact and settles; an ink ring spreads.
+// The 10th shows the reward; the next tap starts a new card with 1 stamp.
+const po=$('#poster');
+if(po){const slots=[...po.querySelectorAll('.slots i')],pc=$('#pc'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let n=slots.filter(i=>i.classList.contains('on')).length;
+  const show=()=>{slots.forEach((s,i)=>s.classList.toggle('on',i<n));pc.textContent=n;po.classList.toggle('full',n===slots.length)};
+  const give=()=>{if(n>=slots.length){n=1;show();return}
+    const d=slots[n];n++;show();if(still)return;
+    d.animate([{transform:'translateY(-30%) scale(1.7) rotate(-14deg)',opacity:0},{transform:'scale(1.16,.84)',opacity:1,offset:.55},{transform:'scale(.97,1.03)',offset:.78},{transform:'none',opacity:1}],{duration:380,easing:'cubic-bezier(.32,.72,0,1)'});
+    const r=document.createElement('b');r.className='ink-ring';d.appendChild(r);
+    r.animate([{transform:'scale(.8)',opacity:.5},{transform:'scale(1.7)',opacity:0}],{duration:420,delay:200,easing:'cubic-bezier(.32,.72,0,1)',fill:'both'}).finished.then(()=>r.remove())};
+  po.addEventListener('click',give);po.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();give()}})}
+// phone menu: closing plays the circle back into the button before the menu really closes
+const mn=$('.menu');if(mn)mn.querySelector('summary').addEventListener('click',e=>{if(!mn.open||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  e.preventDefault();mn.classList.add('closing');setTimeout(()=>{mn.open=false;mn.classList.remove('closing')},400)});
 // pricing: one price list, converted by the server into the visitor's currency (from their country)
 const cur=$('.cur');if(cur)fetch('/api/plans').then(r=>r.json()).then(({currency,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0});
   prices.forEach(p=>{const e=$(`.pr[data-plan="${p.plan}"]`);if(e)e.innerHTML=f.format(p.monthly)+' <small>/ month</small>'});
