@@ -66,6 +66,11 @@ const startSession=(res,role,a)=>issue(res,role,a.id,a.token_ver);
 
 /* ---- email: Brevo's HTTP API (set BREVO_API_KEY and MAIL_FROM). Without a key, local runs print the email instead ---- */
 const BRAND=process.env.BRAND||'Stampwise';
+// Terms + Data Processing Agreement version a shop must accept (clickwrap). Bump it in legal.json for a material change
+const LEGAL_VER=require('./legal.json').version;
+const agree=(req,id,method)=>q(`with s as(update shops set agreed_ver=$2 where id=$1 returning id,name,email)
+  insert into shop_agreements(shop_id,shop_name,shop_email,version,method,ip,user_agent) select id,name,email,$2,$3,$4,$5 from s`,
+  [id,LEGAL_VER,method,req.ip||null,String(req.get('user-agent')||'').slice(0,300)]);
 async function sendMail(to,subject,text){
   if(!process.env.BREVO_API_KEY){if(PROD)throw err(503,'Email is not set up yet. Please email support@bunkwise.in.');console.log(`\n[email to ${to}] ${subject}\n${text}\n`);return}
   const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',signal:AbortSignal.timeout(7000),
@@ -375,6 +380,7 @@ async function studioCard(id,c){if(!c||typeof c!=='object')return;const t=TYPES.
 app.post('/api/shop/signup',dbLimit('signup',10,3600),h(async(req,res)=>{
   const b=req.body||{},name=String(b.name||'').trim().slice(0,80),email=shopEmail(b.email),pw=String(b.password||'');
   if(name.length<2)throw err(400,'Enter your shop name');
+  if(b.agree!==true)throw err(400,'Please tick the box to agree to the Terms of Service and Data Processing Agreement');
   if(pwProblem(pw))throw err(400,'Password must be '+pwProblem(pw));
   const g=await region({country:b.country||'IN',currency:b.currency||'INR',timezone:b.timezone||'Asia/Kolkata'});
   // an unconfirmed sign-up never got in, so a new sign-up with the same email replaces it (nobody can hold an email they do not own)
@@ -384,6 +390,7 @@ app.post('/api/shop/signup',dbLimit('signup',10,3600),h(async(req,res)=>{
   let s;for(let i=0;i<5&&!s;i++)try{s=await one('insert into shops(slug,code,name,email,pass_hash,phone,country,currency,timezone) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id',
     [slugify(name),genCode(),name,email,await hashPw(pw),normPhone(b.phone,g.country),g.country,g.currency,g.timezone])}catch(e){if(e.code!=='23505')throw e}
   if(!s)throw err(500,'Could not create shop, try again');
+  await agree(req,s.id,'signup');
   await studioCard(s.id,b.card);
   res.json({verify:true,...await sendCode('shop_verify',s.id,email,{})});
 }));
@@ -484,7 +491,7 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
 app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'EUR';
   res.set('Cache-Control','private, max-age=300').json({currency:cur,prices:(await prices()).map(p=>({plan:p.plan,eur:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='EUR'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
-const ME='id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
+const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',SC,h(async(req,res)=>{
@@ -508,7 +515,7 @@ app.get('/api/shop/sync',SC,h(async(req,res)=>{
     !full?null:req.staff?q('select id,name from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,
       (select coalesce(sum(n),0) from stamp_requests r where r.decided_by=st.id and r.status='approved' and r.decided_at>now()-interval '30 days')::int stamps30
       from shop_staff st where st.shop_id=$1 order by st.id`,[id])]);
-  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;me.paddle=paddleFor(me);if(req.staff)me.staff=staff[0];else me.staff_list=staff}
+  if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;me.paddle=paddleFor(me);me.legal_ver=LEGAL_VER;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
   const last=(a,c)=>a.length?new Date(a[a.length-1].u).toISOString()+'|'+a[a.length-1].id:c||null;
   res.set('Cache-Control','private, no-cache').json({me,rewards,tiers,pending,cards,claims,c:last(cards,req.query.c),l:last(claims,req.query.l),more:cards.length===L||claims.length===L});
 }));
@@ -891,6 +898,9 @@ app.post('/api/shop/delete/confirm',S,h(async(req,res)=>{
   await sendMail(s.email,`Your ${BRAND} account is deleted`,`The ${BRAND} account for ${s.name} and all its data have been deleted. Copies in our backups are removed within 90 days.\n\nThank you for using ${BRAND}.`).catch(e=>console.error('delete mail',e.message));
   res.json({ok:true});
 }));
+// an existing shop accepts the current Terms + DPA (the one-time "I agree" screen). The version must match, so an old open tab cannot accept an older text
+app.post('/api/shop/agree',S,h(async(req,res)=>{if(req.body?.version!==LEGAL_VER)throw err(409,'The agreement was updated. Reload the page to read the latest version.');
+  await agree(req,req.uid,'prompt');res.json({ok:true,version:LEGAL_VER})}));
 app.post('/api/shop/logout-all',S,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
 /* ---- notifications composer: who can be reached, and sending (owner only). 2 a week, never at night (shop's time 9:00 to 21:00) ---- */
 const AUD={all:'true',active:"k.last_visit>now()-interval '30 days'",lapsed:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",

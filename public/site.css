@@ -139,6 +139,7 @@ table.cmp th:first-child,table.cmp td:first-child{text-align:left}table.cmp thea
 .art .cta{background:var(--side);color:var(--side-tx);border-radius:24px;padding:28px;margin-top:44px}
 .art .cta p{color:var(--side-mu)}
 .art blockquote{border-left:3px solid var(--acc);padding:4px 0 4px 18px;margin-top:18px;font-size:19px;color:var(--ink)}
+.art table{width:100%;border-collapse:collapse;font-size:15px;margin:12px 0 18px}.art th,.art td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}.art th{font-weight:600}
 
 /* help */
 .search{display:flex;gap:10px;align-items:center;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:0 16px;margin-top:22px;max-width:560px}

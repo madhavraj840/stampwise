@@ -34,7 +34,7 @@ async function authView(mode='login'){
   <label class="lbl">Email</label><input id="e" type="email" autocomplete="username"><label class="lbl">Password${su?' (min 8 characters)':''}</label><input id="pw" type="password" autocomplete="${su?'new':'current'}-password">
   ${su?'<label class="lbl">Confirm password</label><input id="pw2" type="password" autocomplete="new-password">':''}
   <label class="chk"><input type="checkbox" id="showpw"> Show password</label>
-  ${su?'<p class="sm mu" style="margin:-4px 0 14px">We will email you a code to confirm your email.</p>':''}
+  ${su?'<label class="chk" style="align-items:flex-start"><input type="checkbox" id="ag" style="margin-top:3px"> <span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, and I have read the <a href="/privacy" target="_blank">Privacy Policy</a>. I can accept them for my business.</span></label><p class="sm mu" style="margin:-4px 0 14px">We will email you a code to confirm your email.</p>':''}
   <button class="btn big full" id="go" data-busy="${su?'Creating account…':'Logging in…'}">${su?'Create account':'Log in'}</button></div>
   ${su?'':'<p style="text-align:center;margin-top:14px"><a href="#" id="fg" class="sm" style="display:inline-block;padding:10px;text-decoration:underline">Forgot password?</a></p>'}
   <p style="text-align:center;margin-top:8px"><a href="${su?'#':'/start'}" id="sw" class="sm" style="display:inline-block;padding:10px">${su?'Already have an account? Log in':STAFFP?'Shop owner? Create your card':'New shop? Create your card'}</a></p><p style="text-align:center;margin-top:8px"><a href="/card" class="sm mu" style="display:inline-block;padding:10px">Customer? Open your card</a></p></main>`;
@@ -43,8 +43,9 @@ async function authView(mode='login'){
   $('#showpw').onchange=ev=>['pw','pw2'].forEach(k=>{const f=$('#'+k);if(f)f.type=ev.target.checked?'text':'password'});
   const submit=async()=>{
     if(su&&$('#pw').value!==$('#pw2').value)return toast('The two passwords do not match');
+    if(su&&!$('#ag').checked){toast('Please tick the box to agree to the Terms and Data Processing Agreement');return $('#ag').focus()}
     const cred={email:$('#e').value,password:$('#pw').value},c=su&&$('#cc').value;
-    $('#go').disabled=true;try{const r=await api(su?'/api/shop/signup':'/api/shop/login','POST',su?{...cred,name:$('#n').value,phone:$('#ph').value,country:c,currency:curOf(c),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:cred);
+    $('#go').disabled=true;try{const r=await api(su?'/api/shop/signup':'/api/shop/login','POST',su?{...cred,name:$('#n').value,phone:$('#ph').value,country:c,currency:curOf(c),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,agree:true}:cred);
       if(r.verify)return codeView(r,cred);boot()}catch(x){toast(x.message);$('#go').disabled=false}};
   $('#go').onclick=submit;
   // NOTE: never return false from a key handler: it cancels the keypress and blocks typing
@@ -750,6 +751,12 @@ async function chEmail(){try{const t=await api('/api/shop/email','POST',{email:$
   sheet(`<span class="lbl">New email</span><h2 style="margin:4px 0 8px">Enter the code</h2><p class="mu sm" style="margin-bottom:12px">We sent a 6-digit code to <b>${esc(t.sent_to)}</b>. Your login email changes once you confirm it.</p>${codeBox('ecode')}<button class="btn full" id="eok" data-busy="Checking code…">Confirm new email</button>`,1);$('#ecode').focus();
   $('#eok').onclick=async()=>{try{await api('/api/shop/email/verify','POST',{ticket:t.ticket,code:$('#ecode').value});closeSheet();toast('Email changed');await refresh(true);paint(1)}catch(e){toast(e.message)}}}catch(e){toast(e.message)}}
 async function chPw(){if($('#np').value!==$('#np2').value)return toast('The two passwords do not match');try{await api('/api/shop/password','POST',{current:$('#op').value,password:$('#np').value});toast('Password changed');paint(1)}catch(e){toast(e.message)}}
+// one-time clickwrap for shops that have not accepted the current Terms + DPA. It cannot be dismissed: agree, or log out
+function agreeView(){sheet(`<h2 style="margin:4px 0 8px">Please review our updated terms</h2><p class="mu" style="margin-bottom:12px">We have added a <b>Data Processing Agreement</b>. It sets out how we protect your customers' data: we use it only to run your card, never sell it, tell you about any breach, and delete it when you leave. It covers data protection laws worldwide, including India's DPDP Act and the GDPR.</p>
+  <p style="margin-bottom:12px"><a href="/dpa" target="_blank">Read the Data Processing Agreement</a> · <a href="/terms" target="_blank">Terms of Service</a> · <a href="/privacy" target="_blank">Privacy Policy</a></p><label class="chk" style="align-items:flex-start"><input type="checkbox" id="agp" style="margin-top:3px"> <span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, and I have read the <a href="/privacy" target="_blank">Privacy Policy</a>. I can accept them for my business.</span></label>
+  <button class="btn full" id="agok" data-busy="Saving…">I agree</button><p style="text-align:center;margin-top:8px"><a href="#" class="sm mu" style="display:inline-block;padding:10px" onclick="event.preventDefault();closeSheet();signOut()">Not now, log out</a></p>`,1);
+  $('#sheet .x')?.remove();$('#sheet').onclick=null;
+  $('#agok').onclick=async()=>{if(!$('#agp').checked)return toast('Please tick the box to agree');try{await api('/api/shop/agree','POST',{version:D.me.legal_ver});D.me.agreed_ver=D.me.legal_ver;saveCache();closeSheet();toast('Thank you')}catch(e){toast(e.message)}}}
 async function delShop(){if(!await ask('Delete your account?','Everything is erased for good and cannot be undone. We will email a code to confirm.','Send code',1))return;
   try{const t=await api('/api/shop/delete','POST');
   sheet(`<h2 style="margin:4px 0 8px">Confirm deletion</h2><p class="mu sm" style="margin-bottom:12px">We sent a 6-digit code to <b>${esc(t.sent_to)}</b>. Enter it to delete your account permanently.</p>${codeBox('dcode')}<button class="btn red full" id="dok" data-busy="Deleting…">Delete permanently</button>`,1);$('#dcode').focus();
@@ -920,6 +927,7 @@ async function boot(){
   try{await sync(true)}catch(e){if(e.status===401||!D){store.del(CACHE);return authView()}return toast('Offline: showing saved data')}
   if(PATH==='/login'||STAFFP)history.replaceState(null,'',D.me.staff?'/counter':'/shop');
   paint(true);live();enableAlerts(true);
+  if(!D.me.staff&&D.me.legal_ver&&D.me.agreed_ver!==D.me.legal_ver)agreeView();
   if(D.me.paddle&&/[?&]_ptxn=/.test(location.search))loadPaddle().catch(x=>toast(x.message)); // Paddle payment link (e.g. "update card" email): Paddle.js opens that checkout itself
 }
 // a reset link opened in a tab that already shows /shop: only the # part changes, so there is no page load

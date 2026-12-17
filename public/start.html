@@ -65,7 +65,8 @@ function step5(){const cc=S.cc||'IN';return head('Create your account','Your car
   <label class="lbl" for="e">Email</label><input id="e" type="email" autocomplete="username" value="${esc(S.email||'')}" oninput="S.email=this.value">
   <label class="lbl" for="pw">Password (at least 8 characters)</label><input id="pw" type="password" autocomplete="new-password" oninput="S.pw=this.value" onkeydown="if(event.key==='Enter')go(1)">
   <label class="chk"><input type="checkbox" onchange="$('#pw').type=this.checked?'text':'password'"> Show password</label>
-  <p class="sm mu">We will email you a code to confirm. By creating an account you agree to the <a href="/terms" target="_blank">terms of service</a> and <a href="/privacy" target="_blank">privacy policy</a>.</p>`+nav('Create my card','Creating…')}
+  <label class="chk" style="align-items:flex-start"><input type="checkbox" id="ag" style="margin-top:3px" ${S.ag?'checked':''} onchange="S.ag=this.checked"> <span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, and I have read the <a href="/privacy" target="_blank">Privacy Policy</a>. I can accept them for my business.</span></label>
+  <p class="sm mu">We will email you a code to confirm.</p>`+nav('Create my card','Creating…')}
 function go(d){
   if(d>0&&S.step===1&&S.name.trim().length<2){toast('Enter your shop name');return $('#n').focus()}
   if(d>0&&S.step===3&&S.type==='stamp'&&S.reward.trim().length<2){toast('Describe the reward');return $('#rw').focus()}
@@ -74,8 +75,9 @@ function go(d){
 async function signup(){const cc=S.cc||'IN',g={...S.cfg};
   if(S.type==='points'&&g.rw0)g.rewards=[{title:g.rw0,cost:+g.rc0||100}];
   const cred={email:S.email||'',password:S.pw||''};if(cred.password.length<8){toast('Password must be at least 8 characters');return $('#pw').focus()}
+  if(!S.ag){toast('Please tick the box to agree to the Terms and Data Processing Agreement');return $('#ag').focus()}
   $('#nx').disabled=true;
-  try{const r=await api('/api/shop/signup','POST',{...cred,name:S.name.trim(),country:cc,currency:curOf(cc),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+  try{const r=await api('/api/shop/signup','POST',{...cred,name:S.name.trim(),country:cc,currency:curOf(cc),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,agree:true,
       card:{type:S.type,cfg:g,color:S.color,icon:S.icon,reward:S.reward,stamps:S.stamps}});
     codeStep(r,cred)}catch(e){toast(e.message);$('#nx').disabled=false}}
 function codeStep(t,cred){$('.st-form').innerHTML=head('Check your email',`Enter the 6-digit code we sent to <b>${esc(t.sent_to)}</b>. No email? Check your spam folder.`)+`<label class="lbl" for="code">Code</label>${codeBox()}
