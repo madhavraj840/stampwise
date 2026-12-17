@@ -28,6 +28,7 @@ p{max-width:62ch}a{color:inherit}img,svg{max-width:100%}
 .menu .panel a{text-decoration:none;font:600 22px var(--font-d);padding:14px 4px;border-bottom:1px solid var(--line)}
 .menu .panel .btn{margin-top:16px;font-size:18px}
 @media(max-width:900px){.nav,.hdr .act .hide-m{display:none}.menu{display:block}.hdr .w{gap:10px;justify-content:space-between}}
+@media(max-width:380px){.w{padding:0 16px}.hdr .w{gap:6px}.hdr .btn.sm{padding:0 14px}}
 
 /* buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 24px;border-radius:999px;border:0;font:700 16px var(--font);text-decoration:none;cursor:pointer;background:var(--acc);color:var(--on-acc);transition:background .15s,transform .1s;white-space:nowrap}

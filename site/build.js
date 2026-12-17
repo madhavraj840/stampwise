@@ -4,7 +4,7 @@
 const fs=require('fs'),path=require('path');require('dotenv').config({path:path.join(__dirname,'..','.env')});
 const I=require('../public/icons.js');Object.assign(global,I);
 const {CARD_TYPES:T,CARD_ORDER,swCard,CARD_CSS}=require('../public/cards.js');
-const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261215b';
+const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261217a';
 const GTM='GTM-W78Z55P6'; // Google tag (GA4). Public pages only: app pages carry private links
 const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pages=[];
