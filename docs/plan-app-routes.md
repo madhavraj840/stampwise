@@ -32,25 +32,15 @@ Source: the Mimo studies in Downloads (site-structure research, studies 2 and 3)
 
 We already have Mimo's split in all but name, plus two things Mimo lacks: one customer account for every shop, and sign-in by email code instead of a bearer link. Keep both: a token-in-URL card leaks through screenshots, shared links and browser history.
 
-## Proposed changes (smallest first)
+## Verdict: is Mimo's set-up better? (18 Dec 2026)
 
-1. **Rename nothing that is printed.** `/s/<slug>` is on every printed poster: it stays forever. Add `/join/<slug>` as an alias only if we want the nicer word for new posters.
-2. **Owner area at `/shop`, tabs in the path, not the hash** (`/shop/customers`, `/shop/card`, `/shop/plan`). Gains: real back button, shareable deep links for support ("open /shop/plan"). Cost: one Express route `app.get('/shop/*', shop.html)` and the tab router reads `location.pathname`. Old `#tab` links keep working by redirecting in the client.
-3. **Counter as its own page `/counter`** already exists; give it its own small HTML file later only if shop.html gets too heavy to load on a counter phone (measure first: today it loads in under a second).
-4. **Staff:** keep `/staff`. Add page-level permissions (scanner only / scanner + customers) only when a shop asks for it. Today staff are counter-only, which is the safe default.
-5. **robots.txt:** disallow `/shop`, `/counter`, `/staff`, `/card`, `/api/` (check the current file; add the missing ones).
-6. **Counter guide `/shop/guide`:** a printable page per card type, reusing the poster print code. Low priority.
-7. **Skip:** `/referrer` (no partner programme), `/cards` paste-a-link (our customers sign in with email instead).
+| Area | Better | Why | Done |
+| --- | --- | --- | --- |
+| Staff access levels ("Scanner only" / "Scanner and workspace") | **Mimo** | Owners can let a manager see customers without giving the owner login | Yes: staff are "Counter only" or "Counter and Customers" (migration 021). Remove, import, export, plans, settings stay owner-only |
+| Counter guide (`/merchant-guide`) | **Mimo** | Printable how-to for new staff | Not yet: needs the wording of our two QR flows checked by you first |
+| Workspace URL | **Us** | Mimo's URL never changes; we have `/shop` and `/counter`, and `/login`, `/staff` as their own doors | Nothing to do |
+| Join link `/join/<slug>` | **Us** | Our `/s/<slug>` QR is used to join AND to ask for a stamp on every visit, so "join" would be the wrong word; it is printed on live posters | Keep `/s/` |
+| Customer card | **Us** | Mimo: `/card/<token>`, the link itself is the key (leaks via screenshots, shared links, history). Us: one account across shops, opened with an email code | Keep |
+| Find my card (`/cards`) | **Us** | Mimo needs the pasted secret link; we sign in with email | Keep |
+| Partner portal (`/referrer`) | n/a | We have no partner programme | Skip |
 
-## Security rules that come with it (already true, keep true)
-
-- Every `/api/shop/*` route takes the shop from the signed session cookie (`req.uid`), never from the URL or body. Ids in URLs (`/customers/:id`, `/rewards/:id`…) are always checked with `and shop_id=$shop` in the same SQL. Checked on 18 Dec 2026: a second shop tried every id route with ids 1–25 against the test shop; nothing was read or changed (scratchpad `sec.mjs`, keep it as a pre-release check).
-- Public by design, nothing private in them: `/api/logo/:id`, `/api/card-img/:id`, `/api/reward-img/:id`, `/api/shop-public/:key`.
-- Moving tabs to paths changes nothing on the server: pages are only shells; the data still comes from the session-checked APIs.
-
-## Order of work
-
-1. robots.txt check (minutes).
-2. Path-based tabs in shop.html (half a day, with redirect of old hash links).
-3. `/join/<slug>` alias + new posters print it (an hour).
-4. Counter guide (when asked).

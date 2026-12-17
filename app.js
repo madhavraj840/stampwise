@@ -209,6 +209,7 @@ app.get('/api/shop-public/:key',limit('lookup',60,6e5),h(async(req,res)=>{
   res.set('Cache-Control','public, max-age=300, s-maxage=300').json({id:s.id,name:s.name,slug:s.slug,paused:s.paused,logo_ver:s.logo_ver,country:s.country,card_type:s.card_type,card_cfg:s.card_cfg,card_head_color:s.card_head_color});
 }));
 // the visitor's country (from Vercel's edge), to pre-pick the phone country and currency
+// visitor's country from the host's edge: Vercel, or AWS CloudFront (turn on the CloudFront-Viewer-Country header), or Cloudflare
 app.get('/api/geo',(req,res)=>res.set('Cache-Control','private, no-store').json({country:String(req.headers['x-vercel-ip-country']||'').slice(0,2).toUpperCase()}));
 // logos: immutable per version (?v=logo_ver), so browsers and the CDN fetch each one once
 app.get('/api/logo/:id(\\d{1,9})',h(async(req,res)=>{
@@ -469,6 +470,8 @@ const SC0=h(async(req,res,next)=>{
   if(!st){clear(res,'staff');return res.status(401).json({error:'Please sign in'})}
   req.uid=st.shop_id;req.staff=sid;next()});
 const SC=[SC0,paid];
+// the Customers page: the owner, or staff the owner gave Customers access (can_customers). Removing, importing and exporting stay owner-only
+const SCC=[SC0,h(async(req,res,next)=>{if(req.staff&&!(await one('select can_customers from shop_staff where id=$1',[req.staff]))?.can_customers)throw err(403,'Ask the shop owner for access to Customers.');next()}),paid];
 const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
 /* prices: one EUR list (admin → Plan prices), shown in the visitor's currency, before tax.
    ponytail: rates from open.er-api.com once a day per server instance; EUR if they can't be fetched. Paddle checkout must charge the same rounded amounts */
@@ -542,7 +545,7 @@ app.get('/api/shop/sync',SC0,h(async(req,res)=>{
     q(`select id,customer_id,title,code,status,earned_at,redeemed_at,updated_at u from claims l
       where shop_id=$1 and ${lw} order by updated_at,id limit ${L}`,[id,...lp]),
     // the owner's staff list with stamps given in the last 30 days; a staff member gets their own name instead
-    !full?null:req.staff?q('select id,name from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,
+    !full?null:req.staff?q('select id,name,can_customers from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,st.can_customers,
       (select coalesce(sum(n),0) from stamp_requests r where r.decided_by=st.id and r.status='approved' and r.decided_at>now()-interval '30 days')::int stamps30
       from shop_staff st where st.shop_id=$1 order by st.id`,[id])]);
   if(full){if(!me)throw err(401,'Please sign in');me.scan_url=`${BASE(req)}/s/${me.slug}`;me.eff=planOf(me);me.limits=PLANS[me.eff];me.vapid=webpush?process.env.VAPID_PUBLIC_KEY:null;me.paddle=paddleFor(me);me.legal_ver=LEGAL_VER;if(req.staff)me.staff=staff[0];else me.staff_list=staff}
@@ -567,7 +570,7 @@ app.get('/api/shop/referrals',S,h(async(req,res)=>{
       where f.shop_id=$1 group by c.id,c.name order by count(f.rewarded_at) desc,count(*) desc limit 10`,[req.uid])]);
   res.json({...t,top})}));
 // one customer's recent visits, loaded only when the shop opens that customer
-app.get('/api/shop/customers/:id(\\d{1,9})',S,h(async(req,res)=>res.json(await q(`select r.id,r.decided_at t,r.source,r.n,r.status,r.undo_reason,
+app.get('/api/shop/customers/:id(\\d{1,9})',SCC,h(async(req,res)=>res.json(await q(`select r.id,r.decided_at t,r.source,r.n,r.status,r.undo_reason,
   -- the same rules as the undo endpoint, so only stamps that can still be undone show the button
   (select name from shop_staff where id=r.decided_by) by,
   (r.status='approved' and r.decided_at>now()-interval '7 days' and r.cycle=(select cycles from cards where customer_id=$1 and shop_id=$2)
@@ -642,7 +645,7 @@ app.post('/api/shop/tx/:id(\\d{1,12})/undo',SC,h(async(req,res)=>{
   res.json({balance:r.balance,valid_until:r.valid_until});
 }));
 // a customer's card history on non-stamp cards (owner)
-app.get('/api/shop/customers/:id(\\d{1,9})/tx',S,h(async(req,res)=>res.json(await q('select kind,amount,balance,bill,note,created_at,undone_at from card_tx where shop_id=$2 and customer_id=$1 order by id desc limit 20',[+req.params.id,req.uid]))));
+app.get('/api/shop/customers/:id(\\d{1,9})/tx',SCC,h(async(req,res)=>res.json(await q('select kind,amount,balance,bill,note,created_at,undone_at from card_tx where shop_id=$2 and customer_id=$1 order by id desc limit 20',[+req.params.id,req.uid]))));
 app.patch('/api/shop/settings',S,h(async(req,res)=>{
   const b=req.body,str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):null,bool=v=>typeof v==='boolean'?v:null;
   let rv=str(b.review_url,300),ig=str(b.instagram,100),wa=str(b.whatsapp,20);
@@ -761,7 +764,7 @@ app.post('/api/shop/stamps/:id(\\d{1,9})/undo',SC,h(async(req,res)=>{
   res.json({ok:true});
 }));
 // the shop's private note about a customer
-app.patch('/api/shop/customers/:id(\\d{1,9})',S,h(async(req,res)=>{
+app.patch('/api/shop/customers/:id(\\d{1,9})',SCC,h(async(req,res)=>{
   const n=String(req.body?.note??'').trim().slice(0,500);
   if(!await one("update cards set note=nullif($3,''),updated_at=now() where customer_id=$1 and shop_id=$2 returning 1",[+req.params.id,req.uid,n]))throw err(404,'Customer not found');
   res.json({ok:true});
@@ -772,16 +775,17 @@ app.post('/api/shop/staff',S,limit('acct',10,9e5,req=>req.uid),h(async(req,res)=
   if(name.length<2)throw err(400,'Enter their name');if(pwProblem(pw))throw err(400,'Password must be '+pwProblem(pw));
   const L=await limitsOf(req.uid);if((await one('select count(*)::int n from shop_staff where shop_id=$1',[req.uid])).n>=L.staff)throw err(402,`Your ${L.plan[0].toUpperCase()+L.plan.slice(1)} plan includes ${L.staff} staff login${L.staff>1?'s':''}. See Plan & billing for more.`);
   if(await one('select 1 from shops where email=$1',[email]))throw err(409,'This email belongs to a shop account. Use another email for staff.');
-  try{await q('insert into shop_staff(shop_id,name,email,pass_hash) values($1,$2,$3,$4)',[req.uid,name,email,await hashPw(pw)])}
+  try{await q('insert into shop_staff(shop_id,name,email,pass_hash,can_customers) values($1,$2,$3,$4,$5)',[req.uid,name,email,await hashPw(pw),b.can_customers===true])}
   catch(e){if(e.code==='23505')throw err(409,'This email is already used by a staff login');throw e}
   res.json({ok:true});
 }));
 // turn access off/on, or set a new password: both sign the staff member out everywhere at once
 app.patch('/api/shop/staff/:id(\\d{1,9})',S,h(async(req,res)=>{
-  const b=req.body||{},off=typeof b.disabled==='boolean'?b.disabled:null,pw=b.password!=null?String(b.password):null;
+  const b=req.body||{},off=typeof b.disabled==='boolean'?b.disabled:null,pw=b.password!=null?String(b.password):null,cu=typeof b.can_customers==='boolean'?b.can_customers:null;
   if(pw!=null&&pwProblem(pw))throw err(400,'Password must be '+pwProblem(pw));
-  const r=await one('update shop_staff set disabled=coalesce($3,disabled),pass_hash=coalesce($4,pass_hash),token_ver=token_ver+1 where id=$1 and shop_id=$2 returning id',
-    [+req.params.id,req.uid,off,pw&&await hashPw(pw)]);
+  const r=await one(`update shop_staff set disabled=coalesce($3,disabled),pass_hash=coalesce($4,pass_hash),can_customers=coalesce($5,can_customers),
+    token_ver=token_ver+case when $3::boolean is null and $4::text is null then 0 else 1 end where id=$1 and shop_id=$2 returning id`,
+    [+req.params.id,req.uid,off,pw&&await hashPw(pw),cu]);
   if(!r)throw err(404,'Staff not found');res.json({ok:true});
 }));
 async function rewardTier(req){const t=req.body.tier_id;if(t==null||t==='')return null;
@@ -814,7 +818,7 @@ app.delete('/api/shop/tiers/:id(\\d{1,9})',S,h(async(req,res)=>{
   if(await one('select 1 from rewards where tier_id=$1 and shop_id=$2 and active',[+req.params.id,req.uid]))throw err(400,'This level still has rewards. Change or remove them first.');
   await q('delete from reward_tiers where id=$1 and shop_id=$2',[+req.params.id,req.uid]);res.json({ok:true})}));
 /* ---- bills: logged with a stamp (approve) or on their own. The customer never sees amounts ---- */
-app.post('/api/shop/customers/:id(\\d{1,9})/purchases',S,limit('purchase',300,36e5,req=>req.uid),h(async(req,res)=>{
+app.post('/api/shop/customers/:id(\\d{1,9})/purchases',SCC,limit('purchase',300,36e5,req=>req.uid),h(async(req,res)=>{
   const a=money(req.body.amount);if(!a)throw err(400,'Enter the bill amount');
   const r=await one(`with k as(update cards set spend=spend+$3,updated_at=now() where customer_id=$1 and shop_id=$2 and removed_at is null returning customer_id),
     p as(insert into purchases(shop_id,customer_id,amount) select $2,customer_id,$3 from k returning id),
@@ -822,7 +826,7 @@ app.post('/api/shop/customers/:id(\\d{1,9})/purchases',S,limit('purchase',300,36
     select (select id from p) id`,[+req.params.id,req.uid,a]);
   if(!r?.id)throw err(404,'Customer not found');res.json({ok:true});
 }));
-app.get('/api/shop/customers/:id(\\d{1,9})/purchases',S,h(async(req,res)=>res.json(await q('select id,amount,created_at from purchases where shop_id=$2 and customer_id=$1 order by id desc limit 20',[+req.params.id,req.uid]))));
+app.get('/api/shop/customers/:id(\\d{1,9})/purchases',SCC,h(async(req,res)=>res.json(await q('select id,amount,created_at from purchases where shop_id=$2 and customer_id=$1 order by id desc limit 20',[+req.params.id,req.uid]))));
 // a wrong amount: delete it, the total and that day's sales go back down
 app.delete('/api/shop/purchases/:id(\\d{1,9})',S,h(async(req,res)=>{
   const r=await one(`with p as(delete from purchases where id=$1 and shop_id=$2 returning customer_id,amount,created_at),
@@ -1000,6 +1004,7 @@ const pub=f=>(q,r)=>r.sendFile(path.join(__dirname,'public',f));
 app.get('/healthz',h(async(q,r)=>{await one('select 1');r.set('Cache-Control','no-store').send('ok')}));
 // public website = static pages built by site/build.js. App pages: /card (customers), /shop /login /staff /counter (shops), /start (sign-up studio)
 app.get(['/card','/s/:slug'],pub('customer.html'));app.get(['/shop','/login','/staff','/counter'],pub('shop.html'));app.get('/start',pub('start.html'));app.get('/privacy',pub('privacy.html'));
+// /blog, /for, /features, /card-types are a page AND a folder: serve the page (static would redirect to a folder with no index). Vercel's cleanUrls did this
 app.use(express.static(path.join(__dirname,'public'),{maxAge:PROD?'1h':0,extensions:['html']}));
 app.use('/api',(q,r)=>r.status(404).json({error:'Not found'}));
 app.use((e,req,res,next)=>{if(e.type==='entity.too.large')e=err(413,'That file is too large');if(!e.status)console.error(e);res.status(e.status||500).json({error:e.status?e.message:'Server error. Please try again.',code:e.code})});

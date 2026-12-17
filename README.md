@@ -54,7 +54,7 @@ Everything host-specific is an env var. Any Postgres works. Move the DB: `pg_dum
 ## Email codes and password resets
 - **Shops** confirm their email with a 6-digit code before their first login (shops created before this are trusted). **Forgot password?** emails a link that works once, for 30 minutes; using it signs out other devices. Changing the login email needs a code sent to the new address.
 - **Customers** join with a name and an email and/or a mobile number (any country, stored as `+<code><number>`), optional birthday, required terms box and optional offers box. Typing an email or number that already has a card sends a code to that card's email before it opens, so nobody can open another person's card by typing their email.
-- Codes are stored hashed in `email_codes` (15 minutes, 5 tries, single use); at most 5 emails per address per hour.
+- Codes are stored hashed in `email_codes` (15 minutes, 3 tries, single use). One email per address per 30 s, 5 an hour, 20 per IP a day, `MAIL_DAILY_CAP` (default 250) in all. Fake and throwaway addresses are refused.
 - Old WhatsApp reset requests (admin → Password resets) are no longer created.
 
 ## Card size
