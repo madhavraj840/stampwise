@@ -1,22 +1,22 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><script src="/theme.js?v=20261217p"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Create your loyalty card · Stampwise</title><meta name="description" content="Design your shop's loyalty card in two minutes. Stamp cards, points, prepaid, memberships, visit packs and coupons.">
-<meta name="theme-color" content="#FFFFFF"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261217s">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Create your loyalty card · Stampwise</title><meta name="description" content="Design your shop's loyalty card in two minutes. Stamp cards, points, prepaid, memberships, visit packs and coupons.">
+<meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218a">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
 body{background:var(--bg)}
 .st-top{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:5}
 .st-top .word{font:700 20px var(--font-d);color:var(--ink);text-decoration:none}.st-top .sp{flex:1}.st-top a.sm{color:var(--mu)}
-.st-prog{display:flex;gap:6px;flex:0 1 260px}.st-prog i{flex:1;height:5px;border-radius:9px;background:color-mix(in srgb,var(--ink) 18%,transparent)}.st-prog i.on{background:var(--acc)}
+.st-prog{flex:0 1 260px;height:5px;border-radius:9px;background:color-mix(in srgb,var(--ink) 18%,transparent);overflow:hidden}.st-prog i{display:block;height:100%;border-radius:inherit;background:var(--acc);transition:width .8s cubic-bezier(.65,0,.35,1)}
 .st{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:40px;max-width:1080px;margin:0 auto;padding:36px 20px 120px;align-items:start}
 .st-form h1{font:400 clamp(28px,4vw,38px)/1.1 var(--font-d);margin:6px 0 8px}.st-form>p.mu{margin-bottom:20px;font-size:17px}
 .st-step{font-size:14px;color:var(--mu);font-weight:600}
-.st-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;margin:-6px 0 4px;background:none;border:0;color:var(--ink);font:600 15px var(--font);cursor:pointer}
+.st-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;margin-top:20px;background:none;border:0;color:var(--mu);font:500 15px var(--font);cursor:pointer}.st-back:hover{color:var(--ink)}
 .st-prev{position:sticky;top:90px;display:grid;gap:14px;justify-items:center;padding:28px;border-radius:24px;background:var(--sunk)}
 .st-prev .cap{font-size:14px;color:var(--mu);text-align:center}
 /* the preview is about the stamps: smaller name, logo and footer */
 .st-prev .wc-shop{font-size:13px}.st-prev .wc-logo{width:24px;height:24px;font-size:12px;border-radius:7px}.st-prev .wc-kv{font-size:9.5px}.st-prev .wc-kv b{font-size:13px}
 .st-prev .wc-foot{font-size:9px}.st-prev .wc-foot b{font-size:11px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.chips button{min-height:44px;padding:0 16px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);font:600 15px var(--font);color:var(--ink);cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.chips button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);font:600 15px var(--font);color:var(--ink);cursor:pointer}
 .chips button[aria-pressed=true]{border-color:var(--acc);background:var(--acc-s)}
 .types{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .types button{min-height:50px;padding:0 14px;border-radius:var(--r);border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:600 16px var(--font);text-align:left;cursor:pointer}
@@ -37,35 +37,35 @@ body{background:var(--bg)}
   .st-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}}
 @media(prefers-reduced-motion:no-preference){.st-form.anim{animation:in .25s ease}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
 </style>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261210"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261218a"></script>
 </head><body><div id="app"></div>
 <script>
 /* /start: design the card first (live preview), create the account last. Everything chosen here can be changed later in Settings. */
 const app=$('#app'),q=new URLSearchParams(location.search);
 // kind of shop → stamp icon, first reward, example name
-const KINDS=[['Café','coffee','Free coffee','Morning Café'],['Bakery','cake','Free pastry','Morning Bakery'],['Restaurant','pizza','Free dessert','Morning Kitchen'],['Salon','scissors','Free facial','Morning Salon'],['Gym','heart','Free protein shake','Morning Gym'],['Retail','tshirt','10% off','Morning Store'],['Laundry','tshirt','Free wash','Morning Laundry'],['Other','star','Free gift','Your business']];
+const KINDS=[['Café','coffee','Free coffee','Blue Door Café'],['Bakery','cake','Free pastry','Butter Lane Bakery'],['Restaurant','pizza','Free dessert','Spice Route Kitchen'],['Salon','scissors','Free facial','Velvet Hair Studio'],['Gym','heart','Free protein shake','Iron House Gym'],['Retail','tshirt','10% off','Corner Market'],['Laundry','tshirt','Free wash','Fresh Fold Laundry'],['Other','star','Free gift','Your business']];
 const COLORS=['#0E1433','#2236B8','#151515','#1D6B52','#0B6E8A','#E4572E','#FFE000','#AEB8E8'];
 let S=store.get('studio')||{step:1,name:'',kind:'Café',type:'stamp',reward:'Free coffee',stamps:8,icon:'coffee',color:COLORS[0],cfg:{}};
 if(CARD_TYPES[q.get('type')])S.type=q.get('type');
 const save=()=>store.set('studio',{...S,email:'',pw:''}),STEPS=5;
 const preview=()=>{const g=S.cfg,t=S.type,v={points:['120 pts',40],prepaid:[money(500,curOf(S.cc||'IN')),null],membership:['Active',null],pack:[(g.visits||10)+' visits',80],coupon:[g.offer||'20% off your next visit',null],levels:['Gold',60]}[t]||[];
   return swCard({type:t,shop:S.name||'Your shop',color:S.color,name:'Your customer',size:Math.min(+S.stamps||8,10),filled:3,stampIcon:S.icon,kv:t==='stamp'?'3 / '+(S.stamps||8):'',value:v[0],meter:v[1],foot:t==='stamp'?S.reward:t==='membership'?(g.months||1)+' mo':''})};
-const cap=()=>({stamp:`${S.stamps||8} stamps for ${S.reward||'a reward'}`,points:`1 point for every ${money(S.cfg.per||10,curOf(S.cc||'IN'))} spent`,prepaid:S.cfg.bonus?`${S.cfg.bonus}% extra on every top-up`:'Customers pay from their balance',membership:S.cfg.perk||'Members get a perk at every visit',pack:`${S.cfg.visits||10} visits in a pack`,coupon:S.cfg.offer||'A one-time offer',levels:'Silver, Gold and Platinum levels by spend'})[S.type];
 function draw(){save();const st=S.step;
-  app.innerHTML=`<header class="st-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a><div class="sp"></div>${TT}<div class="st-prog" aria-label="Step ${st} of ${STEPS}">${Array.from({length:STEPS},(_,i)=>`<i class="${i<st?'on':''}"></i>`).join('')}</div><div class="sp hide-s"></div><a class="sm hide-s" href="/login">Have an account? Log in</a></header>
+  app.innerHTML=`<header class="st-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a><div class="sp"></div>${TT}<div class="st-prog" role="progressbar" aria-valuemin="1" aria-valuemax="${STEPS}" aria-valuenow="${st}" aria-label="Step ${st} of ${STEPS}"><i style="width:${draw.pct||st/STEPS*100}%"></i></div><div class="sp hide-s"></div><a class="sm hide-s" href="/login">Have an account? Log in</a></header>
   <main class="st"><section class="st-form${draw.anim?' anim':''}" aria-live="polite">${[,step1,step2,step3,step4,step5][st]()}</section>
-  <aside class="st-prev" aria-label="Card preview"><div id="pv" style="width:100%;display:grid;justify-items:center">${preview()}</div><p class="cap" id="cap">${esc(cap())}</p></aside></main>`;
+  <aside class="st-prev" aria-label="Card preview"><div id="pv" style="width:100%;display:grid;justify-items:center">${preview()}</div></aside></main>`;
+  draw.pct=st/STEPS*100;const bar=app.querySelector('.st-prog i');requestAnimationFrame(()=>requestAnimationFrame(()=>bar.style.width=draw.pct+'%'));
   const f=app.querySelector('.st-form input:not([type=color]),.st-form select');if(f&&matchMedia('(min-width:861px)').matches)f.focus({preventScroll:true})}
-const live=()=>{$('#pv').innerHTML=preview();$('#cap').textContent=cap();save()};
-// Back: top left, out of the thumb's way. Continue: full width at the bottom, in the thumb zone
-const nav=(next='Continue',busy)=>`<div class="st-nav"><button class="btn big full" id="nx" onclick="go(1)" ${busy?`data-busy="${busy}"`:''}>${next}</button></div>`;
-const head=(t,p)=>`${S.step>1?`<button class="st-back" onclick="go(-1)">${ic('arrow-left',20)}Back</button><br>`:''}<span class="st-step">Step ${S.step} of ${STEPS}</span><h1>${t}</h1><p class="mu">${p}</p>`;
+const live=()=>{$('#pv').innerHTML=preview();save()};
+// Continue: full width at the bottom, in the thumb zone. Back: grey, under the form, seen once the shop scrolls down
+const nav=(next='Continue',busy)=>`<div class="st-nav"><button class="btn big full" id="nx" onclick="go(1)" ${busy?`data-busy="${busy}"`:''}>${next}</button></div>${S.step>1?`<button class="st-back" onclick="go(-1)">${ic('arrow-left',18)}Back</button>`:''}`;
+const head=(t,p)=>`<span class="st-step">Step ${S.step} of ${STEPS}</span><h1>${t}</h1><p class="mu">${p}</p>`;
 function step1(){return head('Pick your card','Most shops start with a stamp card. You can change it later.')+`<div class="types" role="radiogroup" aria-label="Card type">${CARD_ORDER.map(k=>`<button role="radio" aria-checked="${k===S.type}" onclick="pickType('${k}')">${CARD_TYPES[k].t}</button>`).join('')}</div><p class="types-ex" id="tex">${esc(CARD_TYPES[S.type].ex)}</p>`+nav()}
 function pickType(k){S.type=k;app.querySelectorAll('.types button').forEach(b=>b.setAttribute('aria-checked',b.textContent===CARD_TYPES[k].t));$('#tex').textContent=CARD_TYPES[k].ex;live()}
 const kindOf=()=>KINDS.find(x=>x[0]===S.kind)||KINDS[0];
-function step2(){return head('What is your shop called?','Customers see this name on their card.')+`<label class="lbl" for="n">Shop name</label><input id="n" maxlength="80" autocomplete="organization" value="${esc(S.name)}" placeholder="${esc(kindOf()[3])}" oninput="S.name=this.value;live()" onkeydown="if(event.key==='Enter')go(1)">
-  <label class="lbl">What kind of shop?</label><div class="chips">${KINDS.map(([k])=>`<button aria-pressed="${S.kind===k}" onclick="kind('${k}')">${k}</button>`).join('')}</div>`+nav()}
-function kind(k){S.kind=k;const m=kindOf();S.icon=m[1];if(!S.rewardEdited)S.reward=m[2];$('#n').placeholder=m[3];app.querySelectorAll('.chips button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===k));live()}
+function step2(){return head('What is your shop called?','Customers see this name on their card.')+`<label class="lbl" for="n">Shop name</label><input id="n" name="name" maxlength="80" autocomplete="name" value="${esc(S.name)}" placeholder="${esc(kindOf()[3])}" oninput="S.name=this.value;live()" onkeydown="if(event.key==='Enter')go(1)">
+  <label class="lbl">What kind of shop?</label><div class="chips">${KINDS.map(([k,i])=>`<button aria-pressed="${S.kind===k}" data-k="${k}" onclick="kind('${k}')">${glyph(i,18)}${k}</button>`).join('')}</div>`+nav()}
+function kind(k){S.kind=k;const m=kindOf();S.icon=m[1];if(!S.rewardEdited)S.reward=m[2];$('#n').placeholder=m[3];app.querySelectorAll('.chips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));live()}
 const stamps=d=>{S.stamps=Math.max(3,Math.min(30,(+S.stamps||8)+d));$('#sn').value=S.stamps;$('#sm').disabled=S.stamps<=3;$('#sp').disabled=S.stamps>=30;live()};
 function step3(){const t=S.type,body={
   stamp:`<label class="lbl" for="rw">Reward</label><input id="rw" maxlength="80" value="${esc(S.reward)}" oninput="S.reward=this.value;S.rewardEdited=1;live()"><label class="lbl" id="snl">Stamps to get it</label><div class="step" role="group" aria-labelledby="snl"><button id="sm" aria-label="One stamp less" onclick="stamps(-1)" ${S.stamps<=3?'disabled':''}>−</button><output id="sn" aria-live="polite">${+S.stamps||8}</output><button id="sp" aria-label="One stamp more" onclick="stamps(1)" ${S.stamps>=30?'disabled':''}>+</button></div><p class="sm mu">Add more rewards later, like a small one at 5 stamps.</p>`,

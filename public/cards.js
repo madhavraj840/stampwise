@@ -19,7 +19,7 @@ function swCard(o={}){
   return`<div class="wc" style="--wbg:${e(bg)};--wfg:${e(fg)}">
 <div class="wc-top"><span class="wc-logo">${o.logo?`<img src="${e(o.logo)}" alt="">`:ini}</span><b class="wc-shop">${e(shop)}</b>${o.kv!=null&&o.kv!==''?`<span class="wc-kv">${e(o.k||T.k)}<b>${e(o.kv)}</b></span>`:''}</div>
 <div class="wc-body">${body}</div>
-<div class="wc-foot"><span>Member<b>${e(o.name||'Your customer')}</b></span><span class="r">${e(T.t)}<b>${e(o.foot||'')}</b></span></div></div>`;
+<div class="wc-foot"><span>Member<b>${e(o.name||'Your customer')}</b></span><span class="r">${e(o.type==='stamp'||!o.type?'Reward':T.t)}<b>${e(o.foot||'')}</b></span></div></div>`;
 }
 function swDots(n,f,icon){let h='<div class="wc-dots" style="--n:'+Math.min(n,10)+'">';for(let i=0;i<n;i++)h+=`<i class="${i<f?'on':''}${i===n-1?' gift':''}">${i<f?(typeof glyph==='function'?glyph(icon||'star',18):'✓'):i===n-1&&typeof ic==='function'?ic('gift',16):''}</i>`;return h+'</div>'}
 const CARD_CSS=`

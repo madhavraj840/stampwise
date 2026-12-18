@@ -6,7 +6,7 @@ const I=require('../public/icons.js');Object.assign(global,I);
 const {CARD_TYPES:T,CARD_ORDER,swCard,cardInk,CARD_CSS}=require('../public/cards.js');
 const QR=require('../public/vendor/qrcode-generator-1.4.4.js');
 const {TRIAL_DAYS}=require('../public/plans.js');
-const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261217p';
+const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261218a';
 const GTM='GTM-W78Z55P6'; // Google tag (GA4). Public pages only: app pages carry private links
 const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pages=[];
@@ -36,7 +36,7 @@ function head({title,desc,url,extra=''}){return`<!doctype html><html lang="en"><
 <!-- Google tag --><script async src="https://www.googletagmanager.com/gtm.js?id=${GTM}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());</script>
 <title>${e(title)}</title><meta name="description" content="${e(desc)}"><link rel="canonical" href="${SITE}${url==='/'?'/':url}">
 <meta property="og:type" content="website"><meta property="og:title" content="${e(title)}"><meta property="og:description" content="${e(desc)}"><meta property="og:url" content="${SITE}${url}"><meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#FFFFFF">${ICONS}<script src="/theme.js?v=${V}"></script>
+<meta name="theme-color" content="#E4572E">${ICONS}<script src="/theme.js?v=${V}"></script>
 <link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/theme.css?v=${V}"><link rel="stylesheet" href="/site.css?v=${V}">${extra}</head><body>
 <header class="hdr"><div class="w"><a class="logo" href="/?home" aria-label="Stampwise home">${LOGO}</a>
@@ -115,8 +115,8 @@ page('/',{title:'Stampwise: digital loyalty cards for small shops',desc:'Stamp c
   extra:`<script>try{if(localStorage.getItem('home')&&!/[?&](home)/.test(location.search))location.replace('/card')}catch(e){}</script>`},`
 <section class="hero field"><div class="w hp"><div><h1>Your regulars, <em>coming back</em> for more.</h1>
 <p class="lead">Loyalty cards on your customers' phones: stamps, points, prepaid balance or memberships. No app to download. Set up in two minutes, print your poster, start stamping today.</p>
-<div class="ctas"><a class="btn big" href="/start">Create your free card</a><a class="more" href="/card-types">See the 7 card types</a></div>
-<ul class="ticks"><li>Join 70+ shops</li><li>${TRIAL_DAYS}-day free trial</li><li>No payment details</li></ul></div>
+<div class="ctas"><a class="btn big go" href="/start">Create your card for free ${ic('arrow-left',24,'fwd')}</a></div>
+<ul class="ticks">${['Join 70+ shops',`${TRIAL_DAYS}-day free trial`,'No payment details'].map(t=>`<li>${ic('check',18)}${t}</li>`).join('')}</ul></div>
 <div><div class="a4" id="poster" role="button" tabindex="0" aria-label="Example shop poster. Tap to give a stamp" data-gift='${ic('gift',22)}'><div class="sh">Butter Lane Bakery</div><p class="of">Collect 10 stamps, get a free cake slice.</p>
 <div class="slots" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i class="${i?'':'on'}${i===9?' gift':''}">${i===9?ic('gift',22):glyph('cake',22)}</i>`).join('')}</div><p class="cnt" aria-live="polite"><span id="pc">1</span> of 10 stamps</p>
 <div class="ft">${qrSvg(SITE)}<span>Scan to join. No app, no password.</span></div><div class="done">Free cake slice ready. Show this at the counter.</div></div>
@@ -191,7 +191,7 @@ page('/blog',{title:'Blog: loyalty ideas for small shops | Stampwise',desc:'Prac
 <div class="posts">${POSTS.map(p=>`<a class="post" href="/blog/${p.slug}"><div class="cv" style="background:${p.color}">${card(p.k)}</div><span class="mu xs">${p.cat}, ${p.read} min read</span><h3>${p.t}</h3><p class="mu sm">${p.d}</p></a>`).join('')}</div></div></section>${band()}`);
 for(const p of POSTS){const toc=[...p.body.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)];
 page('/blog/'+p.slug,{title:`${p.t} | Stampwise`,desc:p.d,extra:`<script type="application/ld+json">${JSON.stringify({'@context':'https://schema.org','@type':'Article',headline:p.t,description:p.d,datePublished:'2026-12-10',author:{'@type':'Organization',name:'Stampwise'}})}</script>`},`
-<section class="sec" style="padding-top:40px"><article class="art">${crumbs([['/blog','Blog'],[null,p.cat]])}<h1>${p.t}</h1><p class="mu sm">${p.read} min read · 10 December 2026</p>
+<section class="sec" style="padding-top:20px"><article class="art">${crumbs([['/blog','Blog'],[null,p.cat]])}<h1>${p.t}</h1><p class="mu sm">${p.read} min read · 10 December 2026</p>
 ${toc.length?`<nav class="toc" aria-label="In this article"><b>In this article</b>${toc.map(m=>`<a href="#${m[1]}">${m[2]}</a>`).join('')}</nav>`:''}${p.body}
 <div class="cta"><h2 style="margin:0;font-size:28px">Make your own card in two minutes.</h2><p>Free to start, no payment details.</p><a class="btn lt" href="/start" style="margin-top:16px">Create your card</a></div></article></section>`)}
 
@@ -207,7 +207,7 @@ page('/help',{title:'Help centre | Stampwise',desc:'Answers for shop owners and 
 
 /* ---------- legal: terms, refunds, privacy. Seller details must match the Paddle account ---------- */
 const WHO='Madhav Raj, a sole proprietor trading as <b>BUNKWISE</b>, Jaipur, Rajasthan, India',MAIL='<a href="mailto:support@bunkwise.in">support@bunkwise.in</a>',UPD='17 December 2026';
-const legal=(url,title,desc,secs)=>page(url,{title:title+' | Stampwise',desc},`<section class="sec" style="padding-top:40px"><article class="art"><h1>${title}</h1><p class="mu sm">Last updated ${UPD}</p>
+const legal=(url,title,desc,secs)=>page(url,{title:title+' | Stampwise',desc},`<section class="sec" style="padding-top:20px"><article class="art"><h1>${title}</h1><p class="mu sm">Last updated ${UPD}</p>
 <div class="toc">${secs.map(([h],i)=>`<a href="#s${i+1}">${i+1}. ${h}</a>`).join('')}</div>${secs.map(([h,b],i)=>`<h2 id="s${i+1}">${i+1}. ${h}</h2>${b}`).join('')}
 <p style="margin-top:40px" class="mu">See also: <a href="/terms">Terms of Service</a> · <a href="/refunds">Refund &amp; Cancellation Policy</a> · <a href="/privacy">Privacy Policy</a> · <a href="/dpa">Data Processing Agreement</a></p></article></section>`);
 const PADDLE_MOR=`<p>Our order process is conducted by our online reseller <b>Paddle.com</b>. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries about payments and handles returns. Your purchase is also covered by <a href="https://www.paddle.com/legal/checkout-buyer-terms" target="_blank" rel="noopener">Paddle's Buyer Terms</a>.</p>`;

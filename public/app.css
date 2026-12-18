@@ -248,7 +248,7 @@ html.saving body::after{content:'';position:fixed;top:0;left:0;height:3px;width:
 .linkbtn{background:none;border:0;padding:0;color:var(--danger);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 /* ================= v4 look (10 Dec 2026): warm paper, black ink, sunflower yellow. Shop = black sidebar + white panel ================= */
 body{background:var(--bg)}
-.btn{border-radius:999px}.btn:hover{background:var(--side-3)}
+.btn{border-radius:999px}
 .btn.red{background:var(--acc);color:var(--on-acc)}.btn.red:hover{background:var(--acc-d);color:var(--on-acc)}
 .btn.line{box-shadow:inset 0 0 0 1.5px var(--line)}
 .chip{box-shadow:inset 0 0 0 1.5px var(--line)}.chip.on{background:var(--ink)}
