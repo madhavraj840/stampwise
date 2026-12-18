@@ -114,7 +114,7 @@
   "crons": [
     {
       "path": "/api/cron/daily",
-      "schedule": "30 21 * * *"
+      "schedule": "30 5 * * *"
     }
   ],
   "cleanUrls": true

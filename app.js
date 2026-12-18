@@ -530,6 +530,7 @@ app.get('/api/shop/sync',SC0,h(async(req,res)=>{
     return res.set('Cache-Control','private, no-cache').json({me,rewards:[],tiers:[],pending:[],cards:[],claims:[],c:null,l:null,more:false})}
   // cursor = "time|id". Normal sync re-reads the last 5 s (catches slow commits); a "more" page (p=1) continues strictly after the cursor,
   // so thousands of rows with the same timestamp (e.g. after a migration) still page through
+  await msgTick(req.uid).catch(e=>console.error('msgTick',req.uid,e.message)); // due scheduled + automatic messages, at most every 10 min
   const id=req.uid,full=req.query.full==='1',L=2000,page=req.query.p==='1',
     cur=v=>{const[t,i]=String(v||'').split('|'),d=new Date(t||0);return[isNaN(d)?new Date(0):d,+i||0]},
     after=(col,idc,v)=>{const[t,i]=cur(v);return page?[`(${col}.updated_at,${idc})>($2::timestamptz,$3::int)`,[t,i]]:[`${col}.updated_at>$2::timestamptz-interval '5 seconds'`,[t]]},
@@ -938,29 +939,66 @@ app.post('/api/shop/agree',S0,h(async(req,res)=>{if(req.body?.version!==LEGAL_VE
 app.post('/api/shop/logout-all',S0,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
 /* ---- notifications composer: who can be reached, and sending (owner only). 2 a week, never at night (shop's time 9:00 to 21:00) ---- */
 const AUD={all:'true',active:"k.last_visit>now()-interval '30 days'",lapsed:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",
-  ready:"exists(select 1 from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned')"};
+  ready:"exists(select 1 from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned')",
+  close:"(select s.card_type='stamp' and s.card_size-k.stamps between 1 and 2 from shops s where s.id=k.shop_id)",new:"k.created_at>now()-interval '14 days'"};
+// push one payload to many phones in batches of 100; dead subscriptions are removed. Returns how many phones got it
+async function pushMany(subs,payload){let ok=0;
+  // ponytail: one request sends to all phones; a queue is needed past ~20k subscribers (Vercel time limit)
+  for(let i=0;i<subs.length;i+=100)await Promise.all(subs.slice(i,i+100).map(p=>webpush.sendNotification({endpoint:p.endpoint,keys:{p256dh:p.p256dh,auth:p.auth}},payload,{TTL:86400,timeout:5000})
+    .then(()=>ok++,e=>(e.statusCode===404||e.statusCode===410)&&q('delete from customer_push where endpoint=$1',[p.endpoint]))));
+  return ok}
+async function sendMsg(m,name){
+  const subs=await q(`select p.endpoint,p.p256dh,p.auth ${REACH.replace('from cards k','from cards k join customer_push p on p.customer_id=k.customer_id')} and ${AUD[m.audience]} limit 20000`,[m.shop_id]);
+  const ok=await pushMany(subs,JSON.stringify({t:'msg',title:name+': '+m.title,body:m.body,url:'/card#card/'+m.shop_id}));
+  await q("update shop_messages set reached=$2,status='sent' where id=$1",[m.id,ok]);return ok}
+/* automatic messages: each rule picks customers by a condition; k makes each occasion unique, so nobody gets the same one twice.
+   A customer gets at most one automatic message every 3 days (all rules together) */
+const AUTO={
+  welcome:{t:'Welcome',b:'Thanks for joining! Your card is on your phone now.',w:"k.created_at>now()-interval '2 days'",k:"'1'"},
+  winback:{t:'We miss you',b:'It has been a while. Come back this week and collect your next stamp.',w:"coalesce(k.last_visit,k.created_at) between now()-interval '60 days' and now()-interval '30 days'",k:"coalesce(k.last_visit,k.created_at)::date::text"},
+  close:{t:'Almost there',b:'Just a visit or two more to your next reward.',w:"s.card_type='stamp' and s.card_size-k.stamps between 1 and 2",k:"k.cycles::text"},
+  unused:{t:'Your reward is waiting',b:'Show your card at the counter to claim it.',w:"exists(select 1 from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned' and l.earned_at<now()-interval '7 days')",
+    k:"(select min(l.id) from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned')::text"},
+  birthday:{t:'Happy birthday',b:'Happy birthday! A treat is waiting for you at the counter.',w:"c.birthday is not null and to_char(c.birthday,'MM-DD')=to_char(now() at time zone s.timezone,'MM-DD')",k:"extract(year from now() at time zone s.timezone)::text"}};
+// due scheduled messages and automatic messages for one shop. At most every 10 min, only 9:00 to 21:00 shop time, only on a plan with messages
+async function msgTick(id){if(!webpush)return;
+  const s=await one(`update shops set auto_at=now() where id=$1 and (auto_at is null or auto_at<now()-interval '10 minutes') and status='active' and not paused
+    and extract(hour from now() at time zone timezone) between 9 and 20 returning name,auto_msgs`,[id]);
+  if(!s||!(await limitsOf(id)).msgs)return;
+  for(const m of await q("update shop_messages set status='sent' where shop_id=$1 and status='scheduled' and send_at<=now() returning id,shop_id,title,body,audience",[id]))await sendMsg(m,s.name);
+  for(const[r,a]of Object.entries(AUTO)){const o=s.auto_msgs?.[r];if(!o?.on)continue;
+    const subs=await q(`with x as(select k.customer_id,${a.k} key from cards k join customers c on c.id=k.customer_id join shops s on s.id=k.shop_id
+        where k.shop_id=$1 and k.removed_at is null and c.status='active' and c.marketing_ok and exists(select 1 from customer_push p where p.customer_id=c.id) and ${a.w}
+        and not exists(select 1 from auto_sent z where z.shop_id=$1 and z.customer_id=k.customer_id and (z.rule=$2 and z.k=${a.k} or z.created_at>now()-interval '3 days')) limit 1000),
+      i as(insert into auto_sent(shop_id,customer_id,rule,k) select $1,customer_id,$2,key from x where key is not null on conflict do nothing returning customer_id)
+      select p.endpoint,p.p256dh,p.auth from i join customer_push p on p.customer_id=i.customer_id`,[id,r]);
+    if(subs.length)await pushMany(subs,JSON.stringify({t:'msg',title:s.name+': '+a.t,body:o.b||a.b,url:'/card#card/'+id}))}}
+app.put('/api/shop/auto',S,h(async(req,res)=>{const b=req.body||{},r=b.rule;if(!AUTO[r])throw err(400,'Unknown message');
+  const v={on:!!b.on,b:String(b.b||'').trim().slice(0,160)};
+  const m=await one(`update shops set auto_msgs=auto_msgs||jsonb_build_object($2::text,$3::jsonb) where id=$1 returning auto_msgs`,[req.uid,r,JSON.stringify(v)]);res.json({auto:m.auto_msgs})}));
+app.delete('/api/shop/notify/:id',S,h(async(req,res)=>{
+  const m=await one("update shop_messages set status='cancelled' where id=$1 and shop_id=$2 and status='scheduled' returning id",[+req.params.id||0,req.uid]);
+  if(!m)throw err(404,'That message was already sent');res.json({ok:true})}));
 const REACH=`from cards k join customers c on c.id=k.customer_id where k.shop_id=$1 and k.removed_at is null and c.status='active' and c.marketing_ok
   and exists(select 1 from customer_push p where p.customer_id=c.id)`;
 app.get('/api/shop/notify',S,h(async(req,res)=>{const [n,list]=await Promise.all([
   one(`select ${Object.entries(AUD).map(([k,w])=>`count(*) filter(where ${w})::int "${k}"`).join(',')},(select count(*)::int from cards where shop_id=$1 and removed_at is null) total ${REACH}`,[req.uid]),
-  q("select title,body,audience,reached,created_at from shop_messages where shop_id=$1 order by id desc limit 10",[req.uid])]);
-  const used=list.filter(m=>Date.now()-new Date(m.created_at)<7*864e5).length,L=await limitsOf(req.uid);
-  res.json({reach:n,list,left:Math.max(0,L.msgs-used),week:L.msgs,plan:L.plan,push:!!webpush})}));
+  q("select id,title,body,audience,reached,status,send_at,created_at from shop_messages where shop_id=$1 and status<>'cancelled' order by id desc limit 10",[req.uid])]);
+  const used=list.filter(m=>Date.now()-new Date(m.created_at)<7*864e5).length,L=await limitsOf(req.uid),a=await one('select auto_msgs,timezone from shops where id=$1',[req.uid]);
+  res.json({reach:n,list,left:Math.max(0,L.msgs-used),week:L.msgs,plan:L.plan,push:!!webpush,tz:a.timezone,
+    auto:Object.entries(AUTO).map(([k,v])=>({k,t:v.t,def:v.b,on:!!a.auto_msgs[k]?.on,b:a.auto_msgs[k]?.b||''}))})}));
 app.post('/api/shop/notify',S,limit('notify',10,36e5,req=>req.uid),h(async(req,res)=>{
   const b=req.body||{},title=String(b.title||'').trim().slice(0,50),body=String(b.body||'').trim().slice(0,160),a=AUD[b.audience]?b.audience:null;
   if(!webpush)throw err(503,'Notifications are not set up on this server yet.');
   if(title.length<2||body.length<2)throw err(400,'Write a title and a message');if(!a)throw err(400,'Pick who gets it');
-  const s=await one(`select name,extract(hour from now() at time zone timezone)::int h,(select count(*)::int from shop_messages where shop_id=$1 and created_at>now()-interval '7 days') wk from shops where id=$1`,[req.uid]);
+  const at=b.send_at?new Date(b.send_at):null;if(at&&!(at>Date.now()&&at<Date.now()+30*864e5))throw err(400,'Pick a time in the next 30 days');
+  const s=await one(`select name,extract(hour from coalesce($2::timestamptz,now()) at time zone timezone)::int h,(select count(*)::int from shop_messages where shop_id=$1 and status<>'cancelled' and created_at>now()-interval '7 days') wk from shops where id=$1`,[req.uid,at]);
   const L=await limitsOf(req.uid);if(!L.msgs)throw err(402,'Notifications come with the Growth plan. See Plan & billing.');
   if(s.wk>=L.msgs)throw err(429,`You can send ${L.msgs} messages a week. Customers who get too many turn notifications off.`);
   if(s.h<9||s.h>=21)throw err(409,'Messages can be sent between 9:00 and 21:00 your time, so nobody is woken up.');
-  const subs=await q(`select p.endpoint,p.p256dh,p.auth ${REACH.replace('from cards k','from cards k join customer_push p on p.customer_id=k.customer_id')} and ${AUD[a]} limit 20000`,[req.uid]);
-  const m=await one('insert into shop_messages(shop_id,title,body,audience,reached) values($1,$2,$3,$4,$5) returning id',[req.uid,title,body,a,0]);
-  const payload=JSON.stringify({t:'msg',title:s.name+': '+title,body,url:'/card#card/'+req.uid});let ok=0;
-  // ponytail: one request sends to all phones in batches of 100; a queue is needed past ~20k subscribers (Vercel time limit)
-  for(let i=0;i<subs.length;i+=100)await Promise.all(subs.slice(i,i+100).map(p=>webpush.sendNotification({endpoint:p.endpoint,keys:{p256dh:p.p256dh,auth:p.auth}},payload,{TTL:86400,timeout:5000})
-    .then(()=>ok++,e=>(e.statusCode===404||e.statusCode===410)&&q('delete from customer_push where endpoint=$1',[p.endpoint]))));
-  await q('update shop_messages set reached=$2 where id=$1',[m.id,ok]);res.json({reached:ok});
+  const m=await one('insert into shop_messages(shop_id,title,body,audience,reached,status,send_at) values($1,$2,$3,$4,0,$5,$6) returning id,shop_id,title,body,audience',[req.uid,title,body,a,at?'scheduled':'sent',at]);
+  if(at)return res.json({scheduled:true});
+  res.json({reached:await sendMsg(m,s.name)});
 }));
 // the shop's spot on the map: both numbers, or both null to remove it
 app.put('/api/shop/location',S,h(async(req,res)=>{const{lat,lng}=req.body||{};
@@ -995,6 +1033,8 @@ app.get('/api/cron/daily',h(async(req,res)=>{
       where to_char(g,'MM-DD')=to_char(c.birthday,'MM-DD') and k.bday_year is distinct from extract(year from g)::int)
     update cards k set bday_year=x.y from x where k.customer_id=x.customer_id and k.shop_id=x.shop_id returning x.customer_id,x.shop_id,x.n`);
   for(const b of bd)await giveBonus(b.shop_id,b.customer_id,b.n,'birthday'); // ponytail: one by one; batch it if thousands a day
+  // messages for shops whose dashboard was not open today (open dashboards run msgTick on sync)
+  for(const{id}of await q("select id from shops where auto_msgs<>'{}' or exists(select 1 from shop_messages m where m.shop_id=shops.id and m.status='scheduled' and m.send_at<=now())"))await msgTick(id).catch(e=>console.error('msgTick',id,e.message));
   res.json({ok:true,expired:exp.length,birthdays:bd.length});
 }));
 

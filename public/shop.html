@@ -1,13 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise · Shop</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218c"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/ledger.css?v=20261218b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise · Shop</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218c"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/ledger.css?v=20261218c"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div>
 <script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261218b"></script><script src="/cards.js?v=20261218b"></script><script src="/plans.js?v=20261211"></script>
 <script>
 const PATH=location.pathname.replace(/\/+$/,'')||'/shop',STAFFP=PATH==='/staff';
 let D=null,tab=PATH==='/counter'?'approvals':'overview',viewTab='',stab='qr',cq='',cf='all',cs='recent',d1='',d2='',cshow=100,wq='',wshow=100,range='7';
-const app=$('#app'),TABS=[['overview','Home','home'],['approvals','Counter','scan'],['customers','Customers','users'],['notify','Messages','campaign'],['rewards','Rewards','gift'],['preview','Card preview','eye'],['levels','Customer levels','star'],['winners','Rewards to give','trophy'],['posters','Posters','printer'],['referrals','Referrals','user-plus'],['plan','Plan & billing','verified'],['settings','Settings','settings']];
+const app=$('#app'),TABS=[['overview','Home','home'],['approvals','Counter','scan'],['customers','Customers','users'],['notify','Messages','campaign'],['cards','Cards','gift'],['levels','Customer levels','star'],['winners','Rewards to give','trophy'],['posters','Posters','printer'],['referrals','Referrals','user-plus'],['plan','Plan & billing','verified'],['settings','Settings','settings']];
 // the heading of each page (Overview has its own)
-const HEAD={plan:['Plan & billing','What your plan includes, and how to change it.'],notify:['Messages','Send news or an offer to customers who turned on notifications.'],approvals:['Counter',''],customers:['Customers','Everyone who has your card.'],rewards:['Rewards','What customers get, and at which stamp.'],preview:['Card preview','Your card exactly as customers see it.'],levels:['Customer levels','Better rewards for your best customers.'],winners:['Rewards to give','Rewards waiting to be given.'],posters:['Posters','Ready-made posters with your QR, for the wall, the counter or your Instagram story.'],referrals:['Referrals','Turn your customers into your marketing: they invite friends, and you thank them with bonus stamps when the friend visits.'],settings:['Settings','']};
+const HEAD={plan:['Plan & billing','What your plan includes, and how to change it.'],notify:['Messages','Send a note to your customers\u2019 phones, or let Stampwise send one for you.'],approvals:['Counter',''],customers:['Customers','Everyone who has your card.'],cards:['Cards','What your customers collect. Changes show on their phones straight away.'],levels:['Customer levels','Better rewards for your best customers.'],winners:['Rewards to give','Rewards waiting to be given.'],posters:['Posters','Ready-made posters with your QR, for the wall, the counter or your Instagram story.'],referrals:['Referrals','Turn your customers into your marketing: they invite friends, and you thank them with bonus stamps when the friend visits.'],settings:['Settings','']};
 const bar=r=>`<header class="bar-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a><span class="t"></span><span class="side">${r||(STAFFP?'Staff counter':'Shop dashboard')}</span>${TT}</header>`;
 const TPL=[['Thank you','Hi {name}, thanks for visiting {shop}! You now have {stamps}/{size} stamps. See you soon.'],['Reward ready','Hi {name}, you have a reward waiting at {shop}. Show your card to claim it.'],['Card ready','Hi {name}, your {shop} loyalty card is ready. Open {app} and log in with this number to see it.'],['We miss you','Hi {name}, we miss you at {shop}! Visit us soon to keep collecting stamps.']];
 const tpls=()=>D.me.wa_templates||TPL.map(([name,text])=>({name,text})); // the shop's own, or the built-in ones
@@ -105,10 +105,13 @@ function alertNew(p){
   if(window.Notification&&Notification.permission==='granted'&&!navigator.serviceWorker?.controller&&document.hidden)new Notification('New stamp request',{body:p.name+' · '+who(p)});
 }
 const refresh=async(force)=>{try{if(await sync(force)||force)paint(force)}catch(e){if(e.status===401)authView()}};
-function go(t){tab=t;if(t!=='customers'){CSEL=null;document.body.classList.remove('cpv')}closeSheet();paint();scrollTo(0,0)}
+// Cards = card type, rewards and look on one page; old names (rewards, preview, settings card tabs) still lead there
+let CT='rewards';
+function go(t){if(t==='rewards'||t==='preview'){CT=t==='rewards'?'rewards':'look';t='cards'}
+  if(t==='settings'&&(stab==='type'||stab==='card')){CT=stab==='type'?'type':'look';stab='qr';t='cards'}tab=t;if(t!=='customers'){CSEL=null;document.body.classList.remove('cpv')}closeSheet();paint();scrollTo(0,0)}
 const BNAV=[['overview','Home','home'],['customers','Customers','users'],['approvals','',''],['notify','Messages','campaign'],['more','More','menu']];
 // the sidebar (and the phone's More sheet) in three groups
-const GRP=[['Run',['overview','approvals','customers','winners']],['Grow',['notify','posters','referrals']],['Set up',['rewards','preview','levels','settings','plan']]];
+const GRP=[['Run',['overview','approvals','customers','winners']],['Grow',['notify','posters','referrals']],['Set up',['cards','levels','settings','plan']]];
 const grouped=(tabs,row)=>GRP.map(([g,ks])=>{const t=tabs.filter(([k])=>ks.includes(k));return t.length?`<div class="grp">${g}</div>`+t.map(row).join(''):''}).join('');
 function moreSheet(){const ks=TABS.filter(([k])=>!BNAV.some(b=>b[0]===k));
   sheet(`<h2 style="margin:0 0 4px">More</h2><div class="morel">${grouped(ks,([k,l,i])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${ic(i,22)}<span>${l}</span>${ic('chevron-right',18)}</button>`)}
@@ -166,12 +169,12 @@ function paint(force){
   // the Undo bar of a stamp just given stays for its 10 seconds
   if(!($('#fundo')&&K.res&&Date.now()-K.res.at<UNDO_S*1e3))$('#float').innerHTML=f?`<div class="float fq"><div class="fqt"><b>${esc(f.name)}</b> wants a stamp<span>${f.stamps}/${m.card_size}${n>1?' · '+(n-1)+' more waiting':''}</span></div><div class="fqa"><button class="btn sm" onclick="decide(${f.id},'decline')" aria-label="Decline ${esc(f.name)}">${ic('x',20)}</button><button class="btn sm go" onclick="decide(${f.id},'approve')">${ic('check',20)}Approve</button></div></div>`:'';
   // forms (rewards/settings) are only rebuilt on tab change or after saving, so typing is never wiped
-  if(viewTab===tab&&!force&&(tab==='notify'||tab==='rewards'||tab==='levels'||tab==='settings'||tab==='preview'||tab==='posters'||tab==='referrals'))return;
+  if(viewTab===tab&&!force&&(tab==='notify'||tab==='cards'||tab==='levels'||tab==='settings'||tab==='posters'||tab==='referrals'))return;
   if(viewTab===tab&&tab==='customers'&&$('#clist')&&!force)return list();
   if(viewTab===tab&&tab==='winners'&&$('#wl')&&!force)return $('#wl').innerHTML=wrows();
   if(viewTab===tab&&tab==='overview'&&$('#ov')&&!force)return;
   const fid=document.activeElement?.id; // a bill being typed in Approvals keeps focus when new requests arrive
-  viewTab=tab;const hd=tab==='approvals'&&m.card_type&&m.card_type!=='stamp'?['Counter','Find a customer by phone or their card QR, then use the buttons for their card.']:HEAD[tab];$('#view').innerHTML=(hd?`<div class="ph${full?' kph':''}"><div><h1>${hd[0]}</h1>${hd[1]?`<p>${hd[1]}</p>`:''}</div>${full?`<div class="kx">${m.staff?`<button class="btn line sm" onclick="go('winners')">${ic('trophy',18)}Rewards to give</button><button class="btn line sm" onclick="signOut()">${ic('logout',18)}Log out</button>`:`<button class="btn line sm" onclick="go('overview')">${ic('x',18)}Close counter</button>`}</div>`:''}</div>`:'')+({overview,approvals,notify,plan:planView,customers,rewards,levels,preview,winners,posters,referrals,settings})[tab]();
+  viewTab=tab;const hd=tab==='approvals'&&m.card_type&&m.card_type!=='stamp'?['Counter','Find a customer by phone or their card QR, then use the buttons for their card.']:HEAD[tab];$('#view').innerHTML=(hd?`<div class="ph${full?' kph':''}"><div><h1>${hd[0]}</h1>${hd[1]?`<p>${hd[1]}</p>`:''}</div>${full?`<div class="kx">${m.staff?`<button class="btn line sm" onclick="go('winners')">${ic('trophy',18)}Rewards to give</button><button class="btn line sm" onclick="signOut()">${ic('logout',18)}Log out</button>`:`<button class="btn line sm" onclick="go('overview')">${ic('x',18)}Close counter</button>`}</div>`:''}</div>`:'')+({overview,approvals,notify,plan:planView,customers,cards,levels,winners,posters,referrals,settings})[tab]();
   if(/^(bill|k)/.test(fid||'')){const e=$('#'+fid);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
   if(tab==='approvals')kpanes();if(tab==='customers')list();if(tab==='overview'){loadDays();loadFeed()}if(tab==='posters')drawPosters();if(tab==='referrals')loadRef();if(tab==='notify')loadNt();if(tab==='plan')loadPlans();if(tab==='settings'&&stab==='qr')drawQR();
 }
@@ -539,12 +542,15 @@ async function rmRewardImg(id){try{await api(`/api/shop/rewards/${id}/image`,'DE
 let pvLv=0;
 const sampleCard=(m,rs,o={})=>({shop_id:m.id,name:m.name,card_size:m.card_size,stamp_icon:m.stamp_icon,stamp_color:m.stamp_color,card_head_color:m.card_head_color,card_body_ver:m.card_body_ver,stamp_img_ver:m.stamp_img_ver,
   rewards:rs,stamps:rs[0]?rs[0].stamps_required:0,claims:rs[0]?[{reward_id:rs[0].id}]:[],redeemed:[],pending:false,tier:null,...o});
+function cards(){
+  return `<div class="ktabs mtabs ctabs" role="tablist">${[['type','Card type'],['rewards','Rewards and rules'],['look','Look']].map(([k,l])=>`<button role="tab" class="${CT===k?'on':''}" aria-selected="${CT===k}" onclick="CT='${k}';paint(true)">${l}</button>`).join('')}</div>`
+    +(CT==='type'?typeForm():CT==='rewards'?rewards():cardDesign(D.me)+`<h2 class="pvh">How customers see it</h2>`+preview())}
 function preview(){const m=D.me;if(!D.tiers.some(t=>t.min_spend===pvLv))pvLv=0;const rs=visibleFor(pvLv),t=tierOf(pvLv),c=sampleCard(m,rs,{tier:t&&{badge:t.badge,rank:D.tiers.indexOf(t)+1}}),next=rs.find(r=>r.stamps_required>c.stamps)||rs[0];
   return `${D.tiers.length?`<div class="chips" style="margin-bottom:14px"><span class="lbl" style="align-self:center;margin-right:4px">Show the card of</span>${[{min_spend:0},...D.tiers].map(l=>`<button class="chip ${pvLv===l.min_spend?'on':''}" onclick="pvLv=${l.min_spend};paint(1)">${l.badge?bname(l):'Regular'}</button>`).join('')}</div>`:''}
     <div class="g2"><div><div class="page-h" style="padding-top:0"><h3>How ${t?bname(t)+' members':'customers'} see your card</h3><p class="sm">Sample stamps up to the first reward. Tap a reward to see it glow.</p></div><div id="pv">${stampCard(c,'Your customer','pvTap')}</div></div>
     <div class="rule"><h3>Rewards on this card</h3>${rs.length?`<div id="pvinfo" style="margin:10px 0 14px">${rewardHero(next,'Next reward')}</div>
     <div class="chips">${rs.map(r=>`<button class="chip" onclick="pvTap(0,${r.id})">${esc(r.title)} · ${r.stamps_required}</button>`).join('')}</div>`:`<p class="mu" style="margin-bottom:12px">No rewards yet, so the card shows ${m.card_size} plain spots.</p><button class="btn sm" onclick="go('rewards')">Add a reward</button>`}
-    <p class="sm mu" style="margin-top:14px">Change the card colour, pictures and stamp in <a href="#" onclick="stab='card';go('settings');return false" style="text-decoration:underline">Settings → Card design</a>, reward pictures in Rewards (tap a reward).</p></div></div>`}
+    <p class="sm mu" style="margin-top:14px">Reward pictures are in <a href="#" onclick="go('rewards');return false" style="text-decoration:underline">Rewards and rules</a> (tap a reward).</p></div></div>`}
 function pvTap(_,rid,b){const r=D.rewards.find(x=>x.id===rid);if(!r)return;glowSlot(b||$(`#pv [data-r="${rid}"]`));
   $('#pvinfo').innerHTML=rewardHero(r,`At ${r.stamps_required} stamps`)}
 async function delReward(id){if(!await ask('Remove this reward?','Rewards customers already earned stay valid.','Remove',1))return;try{await api('/api/shop/rewards/'+id,'DELETE');await refresh(true)}catch(e){toast(e.message)}}
@@ -571,7 +577,7 @@ async function sendRedeem(id){redeeming.delete(id);try{await api(`/api/shop/clai
 addEventListener('pagehide',()=>{for(const[id,t]of redeeming){clearTimeout(t);navigator.sendBeacon(`/api/shop/claims/${id}/redeem`,new Blob(['{}'],{type:'application/json'}))}redeeming.clear()});
 
 /* ---------- settings: QR · Shop profile · Account ---------- */
-/* Settings → Card type: pick one of the 7 types and the few numbers it needs. The preview follows as you type */
+/* Cards → Card type: pick one of the 7 types and the few numbers it needs. The preview follows as you type */
 let TY=null;
 function typeForm(){const m=D.me;if(!TY||TY.shop!==m.id)TY={shop:m.id,type:m.card_type||'stamp',cfg:{...(m.card_cfg||{})}};const t=TY.type,g=TY.cfg,
   num=(k,l,ph,hint)=>`<label class="lbl" for="ty_${k}">${l}</label><input id="ty_${k}" inputmode="numeric" value="${esc(g[k]??'')}" placeholder="${ph}" oninput="TY.cfg.${k}=this.value;tyPrev()">${hint?`<p class="sm mu" style="margin:-6px 0 12px">${hint}</p>`:''}`,
@@ -592,34 +598,48 @@ const tyPrev=()=>{const e=$('#typrev');if(e)e.innerHTML=tyCard()};
 function tyRw(i,k,v){const a=TY.cfg.rewards=[...(TY.cfg.rewards||[])];a[i]={...(a[i]||{}),[k]:k==='cost'?+v||'':v}}
 async function saveType(){try{await api('/api/shop/card-type','PUT',{card_type:TY.type,card_cfg:{...TY.cfg,rewards:(TY.cfg.rewards||[]).filter(w=>w&&w.title)}});toast('Card type saved');TY=null;await refresh(true)}catch(e){toast(e.message)}}
 /* ---- notifications composer: who it reaches, a lock-screen preview, and the last messages ---- */
-let NT={a:'all',t:'',b:''},NTD=null;
-const AUDS=[['all','Everyone'],['active','Visited in the last 30 days'],['lapsed',"Haven't visited in 30 days"],['ready','Have a reward waiting']];
+let NT={a:'all',t:'',b:'',w:'',later:0},NTD=null,MT='send';
+const AUDS=[['all','Everyone'],['active','Came in the last 30 days'],['lapsed',"Haven't come in 30 days"],['ready','Have a reward waiting'],['close','1 or 2 stamps from a reward'],['new','Joined in the last 14 days']];
 function notify(){if(!D.me.limits?.msgs)return lockBox('campaign','Notifications come with Growth','Send news and offers straight to your customers\' phones, 2 a week. Upgrade from your plan page.');
-  return `<div class="ntw"><div class="rule ntform"><h3>What do you want to say?</h3>
+  const tabs=`<div class="ktabs mtabs" role="tablist">${[['send','Send a message'],['auto','Automatic']].map(([k,l])=>`<button role="tab" class="${MT===k?'on':''}" aria-selected="${MT===k}" onclick="MT='${k}';paint(true)">${l}${k==='auto'&&NTD?` <span class="cnt">${NTD.auto.filter(a=>a.on).length} on</span>`:''}</button>`).join('')}</div>`;
+  if(MT==='auto')return tabs+`<div class="rule"><h3>Sent for you, at the right moment</h3><p class="mu" style="margin-bottom:6px">Each one goes to one customer when the moment comes, between 9:00 and 21:00. A customer gets at most one every 3 days. These do not count towards your ${D.me.limits.msgs} a week.</p><div id="autol">${autoRows()}</div></div>`;
+  return tabs+`<div class="ntw"><div class="rule ntform"><h3>What do you want to say?</h3>
   <div class="chips crow-chips" style="margin:8px 0 12px">${NTI.map(([l],i)=>`<button class="chip" onclick="ntIdea(${i})">${esc(l)}</button>`).join('')}</div>
   <label class="lbl" for="ntt">Title</label><input id="ntt" maxlength="50" placeholder="Fresh samosas today" value="${esc(NT.t)}" oninput="NT.t=this.value;ntPrev()">
   <label class="lbl" for="ntb">Message</label><textarea id="ntb" maxlength="160" rows="3" placeholder="Show this message for a free chai with any snack, today only." oninput="NT.b=this.value;ntPrev()">${esc(NT.b)}</textarea>
   <p class="sm mu" id="ntc" style="margin:-6px 0 14px">${NT.b.length}/160</p>
   <h3 style="margin-top:10px">Who should get it?</h3><div class="ntaud" id="ntaud">${ntAud()}</div>
-  <div class="ntsend"><button class="btn big" id="ntgo" onclick="sendNt()" data-busy="Sending…">${ic('send',20)}Send now</button><span class="sm mu" id="ntleft"></span></div>
+  <h3 style="margin-top:16px">When?</h3><div class="ktabs ntwhen">${['Now','Later'].map((l,i)=>`<button class="${NT.later===i?'on':''}" onclick="NT.later=${i};paint(true)">${l}</button>`).join('')}</div>
+  ${NT.later?`<label class="lbl" for="ntat">Send on</label><input id="ntat" type="datetime-local" value="${esc(NT.w)}" min="${new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16)}" oninput="NT.w=this.value">`:''}
+  <div class="ntsend"><button class="btn big" id="ntgo" onclick="sendNt()" data-busy="Sending…">${ic('send',20)}${NT.later?'Schedule':'Send now'}</button><span class="sm mu" id="ntleft"></span></div>
   <p class="sm mu" style="margin-top:14px">Only customers who allowed notifications and agreed to offers get it. You can send ${D.me.limits.msgs} a week, between 9:00 and 21:00.</p></div>
   <div class="ntphone" aria-label="Preview on a phone"><div class="ntscr"><div class="nttime">9:41</div><div class="ntcard" id="ntprev">${ntCard()}</div></div></div></div>
-  <div class="rule"><h3>Sent</h3><div id="ntlist"><p class="mu">Loading…</p></div></div>`}
+  <div class="rule"><h3>Sent and planned</h3><div id="ntlist"><p class="mu">Loading…</p></div></div>`}
+const autoRows=()=>!NTD?'<p class="mu">Loading…</p>':NTD.auto.map(a=>`<div class="autor"><div><b>${esc(a.t)}</b><span class="sm mu">${AUTOW[a.k]}</span>
+  <textarea rows="2" maxlength="160" aria-label="Message for ${esc(a.t)}" placeholder="${esc(a.def)}" onchange="autoSet('${a.k}',null,this.value)">${esc(a.b)}</textarea></div>
+  <label class="switch"><input type="checkbox" aria-label="${esc(a.t)}" ${a.on?'checked':''} onchange="autoSet('${a.k}',this.checked)"><span></span></label></div>`).join('');
+const AUTOW={welcome:'Right after they join',winback:"When someone hasn't come in 30 days",close:'When they are 1 or 2 stamps from a reward',unused:'When a reward has waited 7 days',birthday:'On their birthday'};
+async function autoSet(k,on,b){const a=NTD.auto.find(x=>x.k===k);if(on!=null)a.on=on;if(b!=null)a.b=b.trim();
+  try{await api('/api/shop/auto','PUT',{rule:k,on:a.on,b:a.b});toast(on==null?'Message saved':on?a.t+' is on':a.t+' is off');if(on!=null)paint(true)}catch(e){toast(e.message)}}
+async function unsched(id){if(!await ask('Cancel this message?','It will not be sent.','Cancel message'))return;try{await api('/api/shop/notify/'+id,'DELETE');toast('Cancelled');loadNt()}catch(e){toast(e.message)}}
 const ntAud=()=>AUDS.map(([k,l])=>`<button class="${NT.a===k?'on':''}" aria-pressed="${NT.a===k}" onclick="NT.a='${k}';$('#ntaud').innerHTML=ntAud()"><span>${l}</span>${NTD?`<b>${NTD.reach[k]}</b>`:''}</button>`).join('');
 // idea chips: fill the title and message, the owner edits them
 const NTI=[['Something new',['New on the menu','Come and try it this week.']],['Offer today',['Today only','Show this message for a free add-on with any order.']],['Quiet day',['Quiet afternoon here','Drop in today, your next stamp is waiting.']],['We miss you',['We miss you','It has been a while. Come by this week and collect a stamp.']],['Reward waiting',['Your reward is ready','Show your card at the counter to claim it.']]];
 function ntIdea(i){const[t,b]=NTI[i][1];NT.t=t;NT.b=b;$('#ntt').value=t;$('#ntb').value=b;ntPrev()}
 const ntCard=()=>`<div class="ntap">${D.me.logo_ver?`<img alt="" src="/api/logo/${D.me.id}?v=${D.me.logo_ver}">`:initial(D.me.name)}</div><div><b>${esc(D.me.name)}: ${esc(NT.t||'Your title')}</b><p>${esc(NT.b||'Your message appears here.')}</p></div><span class="ntnow">now</span>`;
 const ntPrev=()=>{$('#ntprev').innerHTML=ntCard();$('#ntc').textContent=NT.b.length+'/160'};
-async function loadNt(){try{NTD=await api('/api/shop/notify');}catch(e){return $('#ntlist').innerHTML=`<p class="mu">${esc(e.message)}</p>`}
-  if(!$('#ntaud'))return;$('#ntaud').innerHTML=ntAud();
+async function loadNt(){try{NTD=await api('/api/shop/notify');}catch(e){return $('#ntlist')&&($('#ntlist').innerHTML=`<p class="mu">${esc(e.message)}</p>`)}
+  if($('#autol')){$('#autol').innerHTML=autoRows();return paintCnt()}
+  if(!$('#ntaud'))return;paintCnt();$('#ntaud').innerHTML=ntAud();
   $('#ntleft').textContent=!NTD.push?'Notifications are not set up on this server yet.':NTD.left?`${NTD.left} left this week · ${NTD.reach.all} of ${NTD.reach.total} customers can get it`:'Weekly limit reached';
   $('#ntgo').disabled=!NTD.push||!NTD.left;
-  $('#ntlist').innerHTML=NTD.list.length?NTD.list.map(m=>`<div class="row" style="padding:12px 0;border-top:1px solid var(--line);align-items:flex-start;gap:12px"><div><b>${esc(m.title)}</b><div class="sm mu">${esc(m.body)}</div></div><div class="sm mu" style="text-align:right;white-space:nowrap">${fmtTime(m.created_at)}<br>reached ${m.reached}</div></div>`).join('')
+  $('#ntlist').innerHTML=NTD.list.length?NTD.list.map(m=>`<div class="row" style="padding:12px 0;border-top:1px solid var(--line);align-items:flex-start;gap:12px"><div><b>${esc(m.title)}</b><div class="sm mu">${esc(m.body)}</div></div><div class="sm mu" style="text-align:right;white-space:nowrap">${m.status==='scheduled'?`Planned for ${fmtTime(m.send_at)}<br><button class="btn line sm" style="margin-top:6px" onclick="unsched(${m.id})">Cancel</button>`:`${fmtTime(m.created_at)}<br>reached ${m.reached}`}</div></div>`).join('')
     :'<div class="empty"><b>No messages yet</b>Your first message shows here with how many phones it reached.</div>'}
-async function sendNt(){const n=NTD?.reach?.[NT.a]??0;
-  if(!await ask('Send this message?',`It goes to ${n} customer${n===1?'':'s'} now. It cannot be taken back.`,'Send'))return;
-  try{const r=await api('/api/shop/notify','POST',{title:NT.t,body:NT.b,audience:NT.a});toast(`Sent to ${r.reached} phone${r.reached===1?'':'s'}`);NT={a:NT.a,t:'',b:''};paint(true)}catch(e){toast(e.message)}}
+const paintCnt=()=>{const t=$('.mtabs button:last-child');if(t)t.innerHTML=`Automatic <span class="cnt">${NTD.auto.filter(a=>a.on).length} on</span>`};
+async function sendNt(){const n=NTD?.reach?.[NT.a]??0,at=NT.later?new Date(NT.w):null;
+  if(NT.later&&!(at>Date.now()))return toast('Pick a day and time for the message');
+  if(!await ask(at?'Schedule this message?':'Send this message?',at?`It goes to the customers in this group on ${fmtTime(at.toISOString())}. You can cancel it until then.`:`It goes to ${n} customer${n===1?'':'s'} now. It cannot be taken back.`,at?'Schedule':'Send'))return;
+  try{const r=await api('/api/shop/notify','POST',{title:NT.t,body:NT.b,audience:NT.a,send_at:at?.toISOString()});toast(r.scheduled?'Message planned':`Sent to ${r.reached} phone${r.reached===1?'':'s'}`);NT={a:NT.a,t:'',b:'',w:'',later:0};paint(true)}catch(e){toast(e.message)}}
 /* ---------- plan & billing. With Paddle on for this shop (me.paddle) the buttons open Paddle's checkout; otherwise upgrading is an email to support ---------- */
 let PRICES=null;
 const daysLeft=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5));
@@ -664,7 +684,7 @@ function linkLoc(v){v=String(v);const x=v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||v
   if(!x)return toast('Open the link in Google Maps first, then copy the long link from the address bar');setLoc(+x[1],+x[2])}
 function settings(){
   const m=D.me;inkC=/^#[0-9a-f]{6}$/i.test(m.stamp_color||'')?m.stamp_color:'';
-  const sub=m.locked?'':`<div class="subtabs">${[['qr','QR code'],['profile','Shop profile'],['type','Card type'],['card','Card design'],['staff','Staff'],['account','Account']].map(([k,l])=>`<button class="chip ${stab===k?'on':''}" onclick="stab='${k}';paint(1)">${l}</button>`).join('')}</div>`;
+  const sub=m.locked?'':`<div class="subtabs">${[['qr','QR code'],['profile','Shop profile'],['staff','Staff'],['account','Account']].map(([k,l])=>`<button class="chip ${stab===k?'on':''}" onclick="stab='${k}';paint(1)">${l}</button>`).join('')}</div>`;
   if(stab==='type')return sub+typeForm();
   if(stab==='staff')return sub+`<div class="rule"><h3>Staff logins</h3><p class="mu" style="margin-bottom:12px">Staff log in at <b>${esc(location.host)}/staff</b> with their own email and password. They see the Counter and Winners: they give stamps, approve requests, give rewards and can undo their own stamps. With <b>Customers</b> access they also see your customer list, notes and bills (they cannot remove, import or export customers). Each customer's history shows who gave each stamp.</p>
     ${(m.staff_list||[]).map(t=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px"><div><b>${esc(t.name)}</b> ${t.disabled?'<span class="tag">Access off</span>':''}<div class="sm mu">${esc(t.email)} · ${t.stamps30} stamp${t.stamps30===1?'':'s'} in the last 30 days</div></div>
@@ -688,7 +708,7 @@ function settings(){
     <h3 style="margin-top:22px">Country and money</h3><label class="lbl">Country (phone numbers without a + get its code)</label><select id="scc">${countryOpts(m.country)}</select>
     <label class="lbl">Currency (bills and customer levels)</label><select id="scur">${[...new Set(COUNTRIES.map(c=>c.cur))].sort().map(c=>`<option ${c===m.currency?'selected':''}>${c}</option>`).join('')}</select>
     <label class="lbl">Time zone ("today" and daily stats)</label><select id="stz">${[...new Set([m.timezone,...(Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):[])])].map(z=>`<option ${z===m.timezone?'selected':''}>${esc(z)}</option>`).join('')}</select></div>
-    <div class="rule"><h3>Stamps</h3><p class="field-help">Your card has <b>${m.card_size}</b> stamps: the same as your biggest reward. Change it in Rewards. The stamp design, colours and pictures are in <a href="#" onclick="stab='card';paint(1);return false" style="text-decoration:underline">Card design</a>.</p>
+    <div class="rule"><h3>Stamps</h3><p class="field-help">Your card has <b>${m.card_size}</b> stamps: the same as your biggest reward. Change it in Cards → Rewards and rules. The stamp design, colours and pictures are in <a href="#" onclick="stab='card';go('settings');return false" style="text-decoration:underline">Card design</a>.</p>
     <label class="chk"><input type="checkbox" id="mm" ${m.multi_per_day?'checked':''}>Allow more than one stamp per customer per day</label>
     <label class="chk"><input type="checkbox" id="fl" ${m.fraud_limits?'checked':''}>Block scan abuse: at most 2 scans an hour, and a 10-minute wait after you decline one (recommended)</label>
     <div class="g2" style="gap:12px;margin-top:10px"><div><label class="lbl" for="sx">Stamps expire</label><select id="sx">${[[0,'Never'],[1,'After 1 month without a visit'],[2,'After 2 months without a visit'],[3,'After 3 months without a visit'],[6,'After 6 months without a visit']].map(([v,l])=>`<option value="${v}" ${(m.stamp_expiry_months||0)===v?'selected':''}>${l}</option>`).join('')}</select></div>
