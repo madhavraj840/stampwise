@@ -6,7 +6,7 @@ const I=require('../public/icons.js');Object.assign(global,I);
 const {CARD_TYPES:T,CARD_ORDER,swCard,cardInk,CARD_CSS}=require('../public/cards.js');
 const QR=require('../public/vendor/qrcode-generator-1.4.4.js');
 const {TRIAL_DAYS}=require('../public/plans.js');
-const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261218a';
+const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261218b';
 const GTM='GTM-W78Z55P6'; // Google tag (GA4). Public pages only: app pages carry private links
 const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pages=[];
@@ -26,7 +26,7 @@ const card=(k,o={})=>swCard({...S[k],name:'Riya Sharma',...o});
 /* brand: logo files made from the originals in brand/ by scripts/brand-assets.py; one per theme */
 const LOGO=`<span class="lg"><img class="lg-l" src="/brand/wordmark-light.png" alt="Stampwise" width="123" height="30"><img class="lg-d" src="/brand/wordmark-dark.png" alt="Stampwise" width="123" height="30"></span>`;
 const FOOTLOGO=`<span class="lg"><img class="lg-l" src="/brand/footer-light.png" alt="Stampwise by Bunkwise" width="198" height="64"><img class="lg-d" src="/brand/footer-dark.png" alt="Stampwise by Bunkwise" width="198" height="64"></span>`;
-const ICONS=`<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">`;
+const ICONS=`<link rel="icon" href="/favicon.ico?v=2" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2">`;
 const TT=`<button class="tt" type="button" data-theme-toggle aria-label="Switch light or dark mode"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>`;
 /* a real QR code (vendored qrcode-generator), drawn as SVG at build time */
 const qrSvg=(text,ink='#0E1433')=>{const q=QR(0,'M');q.addData(text);q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
@@ -150,9 +150,9 @@ const {PLAN_INFO,PLAN_CMP}=require('../public/plans.js');
 // prices: one EUR list in the database (admin → Plan prices), converted to the visitor's currency by /api/plans and filled in by site.js
 page('/pricing',{title:'Pricing | Stampwise',desc:`Simple plans for small shops. Try Starter free for ${TRIAL_DAYS} days, no payment details.`},`
 <section class="hero"><div class="w" style="text-align:center"><h1>Simple plans. <em>${TRIAL_DAYS} days free.</em></h1><p class="lead" style="margin:16px auto 0">Every shop starts on Starter, free for ${TRIAL_DAYS} days. No payment details. Then pick a plan. Move up to Growth whenever you want notifications or more staff.</p>
-<p class="cur mu sm" style="margin-top:18px">&nbsp;</p>
+<label class="cur mu sm" style="margin-top:18px">Prices in <select id="curs" aria-label="Show prices in"></select></label>
 <div class="plans" style="text-align:left">${PLAN_INFO.map(p=>`<div class="plan${p.hot?' hot':''}">${p.hot?'<span class="tag">Most picked</span>':''}<h3>${p.name}</h3><p class="mu sm">${p.sub}</p><div class="pr" data-plan="${p.key}">&nbsp;<small></small></div><ul class="clean">${p.feat.map(tick).join('')}</ul><a class="btn${p.hot?'':' ghost'}" href="/start">${p.key==='starter'?`Start ${TRIAL_DAYS} days free`:'Start free, upgrade later'}</a></div>`).join('')}</div>
-<p class="mu xs" style="margin-top:16px">Prices per month, before tax (tax is added at checkout where it applies). Same plans in every country, shown in your currency. Cancel any time (<a href="/refunds">refund policy</a>).</p></div></section>
+<p class="mu xs" style="margin-top:16px">Prices per month, before tax (tax is added at checkout where it applies). Same plans in every country. You pay in the currency of the country you are in: the list above only changes what you see. Cancel any time (<a href="/refunds">refund policy</a>).</p></div></section>
 <section class="sec sand"><div class="w"><h2>Compare plans</h2><div class="tbl"><table class="cmp"><thead><tr><th></th>${PLAN_INFO.map(p=>`<th>${p.name}</th>`).join('')}</tr></thead><tbody>${PLAN_CMP.map(r=>`<tr>${r.map((c,i)=>i?`<td>${c==='Yes'?ic('check',20):c==='No'?'<span class="mu">—</span>':c}</td>`:`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></section>${band()}`);
 
 // card types

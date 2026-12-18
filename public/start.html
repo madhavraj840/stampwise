@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Create your loyalty card · Stampwise</title><meta name="description" content="Design your shop's loyalty card in two minutes. Stamp cards, points, prepaid, memberships, visit packs and coupons.">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Create your loyalty card · Stampwise</title><meta name="description" content="Design your shop's loyalty card in two minutes. Stamp cards, points, prepaid, memberships, visit packs and coupons.">
 <meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218a">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -37,13 +37,13 @@ body{background:var(--bg)}
   .st-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}}
 @media(prefers-reduced-motion:no-preference){.st-form.anim{animation:in .25s ease}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
 </style>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261210"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261218a"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261218a"></script>
 </head><body><div id="app"></div>
 <script>
 /* /start: design the card first (live preview), create the account last. Everything chosen here can be changed later in Settings. */
 const app=$('#app'),q=new URLSearchParams(location.search);
 // kind of shop → stamp icon, first reward, example name
-const KINDS=[['Café','coffee','Free coffee','Blue Door Café'],['Bakery','cake','Free pastry','Butter Lane Bakery'],['Restaurant','pizza','Free dessert','Spice Route Kitchen'],['Salon','scissors','Free facial','Velvet Hair Studio'],['Gym','heart','Free protein shake','Iron House Gym'],['Retail','tshirt','10% off','Corner Market'],['Laundry','tshirt','Free wash','Fresh Fold Laundry'],['Other','star','Free gift','Your business']];
+const KINDS=[['Café','coffee','Free coffee','Blue Door Café'],['Bakery','cake','Free pastry','Butter Lane Bakery'],['Restaurant','pizza','Free dessert','Spice Route Kitchen'],['Salon','scissors','Free facial','Velvet Hair Studio'],['Gym','dumbbell','Free protein shake','Iron House Gym'],['Retail','bag','10% off','Corner Market'],['Laundry','washer','Free wash','Fresh Fold Laundry'],['Other','star','Free gift','Your business']];
 const COLORS=['#0E1433','#2236B8','#151515','#1D6B52','#0B6E8A','#E4572E','#FFE000','#AEB8E8'];
 let S=store.get('studio')||{step:1,name:'',kind:'Café',type:'stamp',reward:'Free coffee',stamps:8,icon:'coffee',color:COLORS[0],cfg:{}};
 if(CARD_TYPES[q.get('type')])S.type=q.get('type');

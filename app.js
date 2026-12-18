@@ -519,7 +519,7 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   if(!sig.h1||sig.h1.length!==mac.length||!crypto.timingSafeEqual(Buffer.from(sig.h1),Buffer.from(mac))||Math.abs(Date.now()/1e3-sig.ts)>300)throw err(401,'Bad signature');
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
 app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'EUR';
-  res.set('Cache-Control','private, max-age=300').json({currency:cur,prices:(await prices()).map(p=>({plan:p.plan,eur:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='EUR'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
+  res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,eur:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='EUR'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
 const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
@@ -576,7 +576,7 @@ app.get('/api/shop/customers/:id(\\d{1,9})',SCC,h(async(req,res)=>res.json(await
   (r.status='approved' and r.decided_at>now()-interval '7 days' and r.cycle=(select cycles from cards where customer_id=$1 and shop_id=$2)
     and not exists(select 1 from claims l where l.request_id=r.id and l.status='redeemed')) undoable
   from stamp_requests r where r.customer_id=$1 and r.shop_id=$2 and r.status in('approved','undone') order by r.id desc limit 20`,[+req.params.id,req.uid]))));
-const STAMPS=['star','coffee','heart','flower','paw','scissors','pizza','burger','cake','icecream','tshirt','book','lipstick'];
+const STAMPS=['star','coffee','heart','flower','paw','scissors','pizza','burger','cake','icecream','tshirt','book','lipstick','dumbbell','bag','washer'];
 // the review button opens the shop's own Google page; only Google links are accepted so a shop cannot send customers elsewhere
 const REVIEW=/^https:\/\/(g\.page|maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.|maps\.|search\.)?google\.[a-z.]{2,6})\/\S*$/i;
 /* the few numbers each card type needs. Unknown keys are dropped; missing ones get the defaults */

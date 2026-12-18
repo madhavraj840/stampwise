@@ -18,9 +18,12 @@ if(po){const slots=[...po.querySelectorAll('.slots i')],pc=$('#pc'),still=matchM
 const mn=$('.menu');if(mn)mn.querySelector('summary').addEventListener('click',e=>{if(!mn.open||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   e.preventDefault();mn.classList.add('closing');setTimeout(()=>{mn.open=false;mn.classList.remove('closing')},400)});
 // pricing: one price list, converted by the server into the visitor's currency (from their country)
-const cur=$('.cur');if(cur)fetch('/api/plans').then(r=>r.json()).then(({currency,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0});
+// the list only changes what is shown: Paddle charges in the currency of the country the shop is in
+const cs=$('#curs'),loadPrices=c=>fetch('/api/plans'+(c?'?cur='+c:'')).then(r=>r.json()).then(({currency,currencies,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0});
   prices.forEach(p=>{const e=$(`.pr[data-plan="${p.plan}"]`);if(e)e.innerHTML=f.format(p.monthly)+' <small>/ month</small>'});
-  cur.textContent='Prices in '+currency+(currency==='EUR'?'':' (€'+prices.map(p=>p.eur).join(' / ')+')')}).catch(()=>{});
+  if(!cs.options.length){let n;try{n=new Intl.DisplayNames(undefined,{type:'currency'})}catch(e){}cs.innerHTML=currencies.map(x=>`<option value="${x}">${x}${n?' · '+n.of(x):''}</option>`).join('')}
+  cs.value=currency}).catch(()=>{});
+if(cs){loadPrices();cs.onchange=()=>loadPrices(cs.value)}
 // help search: filter questions as you type
 const q=$('#hq');if(q)q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();
   $$('.hgroup details').forEach(d=>{const ok=!v||d.textContent.toLowerCase().includes(v);d.hidden=!ok;if(v&&ok)d.open=true});
