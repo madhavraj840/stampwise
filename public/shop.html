@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise · Shop</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218a"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise · Shop</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261218a"></script><script src="/plans.js?v=20261211"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261218b"></script><script src="/cards.js?v=20261218b"></script><script src="/plans.js?v=20261211"></script>
 <script>
 const PATH=location.pathname.replace(/\/+$/,'')||'/shop',STAFFP=PATH==='/staff';
 let D=null,tab=PATH==='/counter'?'approvals':'overview',viewTab='',stab='qr',cq='',cf='all',cs='recent',d1='',d2='',cshow=100,wq='',wshow=100,range='7';
 const app=$('#app'),TABS=[['overview','Overview','layout-dashboard'],['approvals','Counter','inbox'],['customers','Customers','users'],['notify','Notifications','campaign'],['rewards','Rewards','gift'],['preview','Card preview','eye'],['levels','Customer levels','star'],['winners','Winners','trophy'],['posters','Posters','printer'],['referrals','Referrals','user-plus'],['plan','Plan & billing','verified'],['settings','Settings','settings']];
 // the heading of each page (Overview has its own)
 const HEAD={plan:['Plan & billing','What your plan includes, and how to change it.'],notify:['Notifications','Send news or an offer to customers who turned on notifications.'],approvals:['Counter','Stamp customers by phone number or by their card QR, approve scans, and hand out rewards.'],customers:['Customers','Everyone who has your card.'],rewards:['Rewards','What customers get, and at which stamp.'],preview:['Card preview','Your card exactly as customers see it.'],levels:['Customer levels','Better rewards for your best customers.'],winners:['Winners','Rewards waiting to be given.'],posters:['Posters','Ready-made posters with your QR, for the wall, the counter or your Instagram story.'],referrals:['Referrals','Turn your customers into your marketing: they invite friends, and you thank them with bonus stamps when the friend visits.'],settings:['Settings','']};
-const bar=r=>`<header class="bar-top">${LOGO}<span class="t"></span><span class="side">${r||'Shop dashboard'}</span>${TT}</header>`;
+const bar=r=>`<header class="bar-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a><span class="t"></span><span class="side">${r||(STAFFP?'Staff counter':'Shop dashboard')}</span>${TT}</header>`;
 const TPL=[['Thank you','Hi {name}, thanks for visiting {shop}! You now have {stamps}/{size} stamps. See you soon.'],['Reward ready','Hi {name}, you have a reward waiting at {shop}. Show your card to claim it.'],['Card ready','Hi {name}, your {shop} loyalty card is ready. Open {app} and log in with this number to see it.'],['We miss you','Hi {name}, we miss you at {shop}! Visit us soon to keep collecting stamps.']];
 const tpls=()=>D.me.wa_templates||TPL.map(([name,text])=>({name,text})); // the shop's own, or the built-in ones
 const cash=n=>money(n,D?.me?.currency),sym=()=>curSym(D?.me?.currency);
@@ -36,10 +36,10 @@ async function authView(mode='login'){
   <label class="chk"><input type="checkbox" id="showpw"> Show password</label>
   ${su?'<p class="sm mu" style="margin:0 0 14px">By selecting <b>Create account</b>, you agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, confirm you have read the <a href="/privacy" target="_blank">Privacy Policy</a>, and confirm you can accept them for your business. We will email you a code to confirm your email.</p>':''}
   <button class="btn big full" id="go" data-busy="${su?'Creating account…':'Logging in…'}">${su?'Create account':'Log in'}</button></div>
-  ${su?'':'<p style="text-align:center;margin-top:14px"><a href="#" id="fg" class="sm" style="display:inline-block;padding:10px;text-decoration:underline">Forgot password?</a></p>'}
-  <p style="text-align:center;margin-top:8px"><a href="${su?'#':'/start'}" id="sw" class="sm" style="display:inline-block;padding:10px">${su?'Already have an account? Log in':STAFFP?'Shop owner? Create your card':'New shop? Create your card'}</a></p><p style="text-align:center;margin-top:8px"><a href="/card" class="sm mu" style="display:inline-block;padding:10px">Customer? Open your card</a></p></main>`;
+  ${su?'':STAFFP?'<p class="sm mu" style="text-align:center;margin-top:14px">Forgot your password? Ask the shop owner to set a new one.</p>':'<p style="text-align:center;margin-top:14px"><a href="#" id="fg" class="sm" style="display:inline-block;padding:10px;text-decoration:underline">Forgot password?</a></p>'}
+  <p style="text-align:center;margin-top:8px"><a href="${su?'#':STAFFP?'/login':'/start'}" id="sw" class="sm" style="display:inline-block;padding:10px">${su?'Already have an account? Log in':STAFFP?'Shop owner? Log in here':'New shop? Create your card'}</a></p><p style="text-align:center;margin-top:8px"><a href="/card" class="sm mu" style="display:inline-block;padding:10px">Customer? Open your card</a></p></main>`;
   if(su)$('#sw').onclick=ev=>{ev.preventDefault();authView()};
-  if(!su)$('#fg').onclick=ev=>{ev.preventDefault();forgotView($('#e').value)};
+  if(!su&&!STAFFP)$('#fg').onclick=ev=>{ev.preventDefault();forgotView($('#e').value)};
   $('#showpw').onchange=ev=>['pw','pw2'].forEach(k=>{const f=$('#'+k);if(f)f.type=ev.target.checked?'text':'password'});
   const submit=async()=>{
     if(su&&$('#pw').value!==$('#pw2').value)return toast('The two passwords do not match');
@@ -137,7 +137,7 @@ async function enableAlerts(quiet){
 
 /* ---------- shell ---------- */
 function mount(){document.body.classList.add('shopbg');
-  app.innerHTML=`<div class="shell"><aside class="sbar"><div class="sb-top">${LOGO}${TT}</div><div class="shopbox"><span class="av" id="hlogo"></span><div><b id="hname"></b><span id="hsub"></span></div></div>
+  app.innerHTML=`<div class="shell"><aside class="sbar"><div class="sb-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a>${TT}</div><div class="shopbox"><span class="av" id="hlogo"></span><div><b id="hname"></b><span id="hsub"></span></div></div>
     <button class="cta" onclick="go('approvals')">${ic('scan',24)}<span>Open counter<small>Stamp &amp; redeem</small></span>${ic('arrow-up-right',18)}</button>
     <nav id="tabs" aria-label="Dashboard"></nav><button class="out" onclick="signOut()">${ic('logout',18)}<span>Log out</span></button></aside>
   <main class="pane"><div id="banner"></div><div id="view"></div></main></div><div id="float"></div><nav class="bnav" id="bnav" aria-label="Main"></nav>`;viewTab='';
@@ -215,7 +215,8 @@ function overview(){
   <div id="ovnums"><p class="mu">Loading…</p></div>
   <div class="g2"><div><h3 class="sect-t">Regulars this month</h3><div class="rule feed">${reg.map(c=>`<div class="it"><span class="av2">${initial(c.name)}</span><div><b>${esc(c.name)}</b><span class="sm mu">Last visit ${ago2(c.last_visit)}</span></div><span><b style="font-size:18px">${c.visits}</b> <span class="sm mu">visits</span></span></div>`).join('')||'<p class="mu">Customers who visit this month appear here.</p>'}
     ${all.length?`<button class="btn line sm full" style="margin-top:12px" onclick="go('customers')">View all ${all.length} customers</button>`:''}</div></div>
-    <div><h3 class="sect-t">At the counter</h3><div class="rule feed" id="feed"><p class="mu">Loading…</p></div></div></div></div>`;
+    <div><h3 class="sect-t">At the counter</h3><div class="rule feed" id="feed"><p class="mu">Loading…</p></div></div></div>
+  <div class="rule row" style="flex-wrap:wrap;gap:12px;margin-top:22px"><div><h3>Need help?</h3><p class="mu">Read the <a href="/help" target="_blank" style="text-decoration:underline">help guides</a>, or tell us what is wrong and we write the email to our support team for you.</p></div><button class="btn line" onclick="helpForm()">${ic('mail',20)}Need help</button></div></div>`;
 }
 async function drawHeroQR(){try{$('#hqr').innerHTML=await qrSvg(D.me.scan_url+'?scan',112)}catch{}}
 function shareLink(){const u=D.me.scan_url;if(navigator.share)navigator.share({title:D.me.name,text:`Join the ${D.me.name} loyalty card: collect stamps, get rewards.`,url:u}).then(markQR).catch(()=>{});else copyLink()}
@@ -512,7 +513,7 @@ async function rmRewardImg(id){try{await api(`/api/shop/rewards/${id}/image`,'DE
 /* preview: the card exactly as customers see it, with sample stamps up to the first reward (so it shows gold).
    Pick a level to see that level's badge and rewards. Tap a reward to make it glow */
 let pvLv=0;
-const sampleCard=(m,rs,o={})=>({shop_id:m.id,name:m.name,card_size:m.card_size,stamp_icon:m.stamp_icon,stamp_color:m.stamp_color,card_head_color:m.card_head_color,card_body_ver:m.card_body_ver,
+const sampleCard=(m,rs,o={})=>({shop_id:m.id,name:m.name,card_size:m.card_size,stamp_icon:m.stamp_icon,stamp_color:m.stamp_color,card_head_color:m.card_head_color,card_body_ver:m.card_body_ver,stamp_img_ver:m.stamp_img_ver,
   rewards:rs,stamps:rs[0]?rs[0].stamps_required:0,claims:rs[0]?[{reward_id:rs[0].id}]:[],redeemed:[],pending:false,tier:null,...o});
 function preview(){const m=D.me;if(!D.tiers.some(t=>t.min_spend===pvLv))pvLv=0;const rs=visibleFor(pvLv),t=tierOf(pvLv),c=sampleCard(m,rs,{tier:t&&{badge:t.badge,rank:D.tiers.indexOf(t)+1}}),next=rs.find(r=>r.stamps_required>c.stamps)||rs[0];
   return `${D.tiers.length?`<div class="chips" style="margin-bottom:14px"><span class="lbl" style="align-self:center;margin-right:4px">Show the card of</span>${[{min_spend:0},...D.tiers].map(l=>`<button class="chip ${pvLv===l.min_spend?'on':''}" onclick="pvLv=${l.min_spend};paint(1)">${l.badge?bname(l):'Regular'}</button>`).join('')}</div>`:''}
@@ -562,7 +563,7 @@ function typeForm(){const m=D.me;if(!TY||TY.shop!==m.id)TY={shop:m.id,type:m.car
   <div class="rule tyedit"><div><h3>${CARD_TYPES[t].t}</h3>${fields[t]}<button class="btn" style="margin-top:12px" onclick="saveType()" data-busy="Saving…">Save card type</button></div><div id="typrev">${tyCard()}</div></div>`}
 function tyCard(){const t=TY.type,g=TY.cfg,m=D.me,c=m.card_head_color||'#122D40';
   const v={points:['120 pts',40],prepaid:[cash(450),null],membership:['Active',null],pack:[(g.visits||10)+' left',100],coupon:[g.offer||'20% off your next visit',null],levels:['Gold',60]}[t]||[];
-  return swCard({type:t,shop:m.name,color:c,value:v[0],meter:v[1],size:Math.min(m.card_size||8,10),filled:3,stampIcon:m.stamp_icon,logo:m.logo_ver?`/api/logo/${m.id}?v=${m.logo_ver}`:'',kv:t==='stamp'?'3 / '+(m.card_size||8):'',foot:t==='membership'?(g.months||1)+' mo':''})}
+  return swCard({type:t,shop:m.name,color:c,value:v[0],meter:v[1],size:Math.min(m.card_size||8,10),filled:3,stampIcon:m.stamp_icon,stampImg:m.stamp_img_ver?`/api/card-img/${m.id}/stamp?v=${m.stamp_img_ver}`:'',logo:m.logo_ver?`/api/logo/${m.id}?v=${m.logo_ver}`:'',kv:t==='stamp'?'3 / '+(m.card_size||8):'',foot:t==='membership'?(g.months||1)+' mo':''})}
 const tyPrev=()=>{const e=$('#typrev');if(e)e.innerHTML=tyCard()};
 function tyRw(i,k,v){const a=TY.cfg.rewards=[...(TY.cfg.rewards||[])];a[i]={...(a[i]||{}),[k]:k==='cost'?+v||'':v}}
 async function saveType(){try{await api('/api/shop/card-type','PUT',{card_type:TY.type,card_cfg:{...TY.cfg,rewards:(TY.cfg.rewards||[]).filter(w=>w&&w.title)}});toast('Card type saved');TY=null;await refresh(true)}catch(e){toast(e.message)}}
@@ -681,9 +682,11 @@ let headC='';
 const cdCard=()=>stampCard(sampleCard(D.me,visibleFor(0),{stamp_icon:($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g||D.me.stamp_icon,stamp_color:inkC,card_head_color:headC}),'Your customer','glowOnly');
 const glowOnly=(_,__,b)=>glowSlot(b);
 const cdRepaint=()=>{if(!$('#cdpv'))return;$('#cdpv').innerHTML=cdCard();$('#pats-body').innerHTML=patBtns('body')}; // patterns follow the colours being picked
-const picRow=(kind,label,help)=>{const v=D.me.card_body_ver;return `<span class="lbl">${label}</span><div class="logohead" style="margin:6px 0 4px">${v?`<img class="cimg ${kind}" alt="" src="/api/card-img/${D.me.id}/${kind}?v=${v}">`:`<span class="cimg ${kind}" style="display:grid;place-items:center;border:1.5px dashed var(--line)">${ic('photo',24)}</span>`}
+// kind → its version field and the size it is shrunk to on this device
+const PIC={body:['card_body_ver',[640,640,110e3]],stamp:['stamp_img_ver',[160,160,40e3]]};
+const picRow=(kind,label,help)=>{const v=D.me[PIC[kind][0]];return `<span class="lbl">${label}</span><div class="logohead" style="margin:6px 0 4px">${v?`<img class="cimg ${kind}" alt="" src="/api/card-img/${D.me.id}/${kind}?v=${v}">`:`<span class="cimg ${kind}" style="display:grid;place-items:center;border:1.5px dashed var(--line)">${ic('photo',24)}</span>`}
     <label class="btn line sm" style="cursor:pointer">${ic('upload',20)}${v?'Change':'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="upCardImg('${kind}',this.files[0])"></label>${v?`<button class="btn line sm" onclick="rmCardImg('${kind}')">Remove</button>`:''}</div><p class="field-help">${help}</p>
-    <span class="sm mu">Or pick a ready-made pattern:</span><div class="pats" id="pats-${kind}" role="group" aria-label="Ready-made patterns">${patBtns(kind)}</div>`};
+    ${kind==='body'?`<span class="sm mu">Or pick a ready-made pattern:</span><div class="pats" id="pats-${kind}" role="group" aria-label="Ready-made patterns">${patBtns(kind)}</div>`:''}`};
 /* ---- ready-made patterns. Drawn here in the shop's own colours (header colour, or stamp colour for the background),
    then saved exactly like an uploaded picture, so the server needs nothing new. Background only: the header is always triangles (CSS). Seeded, so the saved one matches the thumbnail ---- */
 const PATS=[['dots','Dots'],['stripes','Stripes'],['grid','Grid'],['waves','Waves'],['confetti','Confetti'],['tiles','Triangles']];
@@ -705,7 +708,8 @@ async function usePat(kind,k){upCardImg(kind,await new Promise(r=>drawPat(k,kind
 function cardDesign(m){headC=hexOk(m.card_head_color)?m.card_head_color:'';
   return `<div class="g2"><div class="rule"><h3>Card design</h3>
     <span class="lbl">Stamp design</span><div class="glyphpick" id="gp" role="group" aria-label="Stamp design" style="${inkC?`--stamp:${inkC}`:''}">${STAMP_NAMES.map((g,i)=>`<button type="button" aria-pressed="${g===(m.stamp_icon||'star')}" aria-label="${g}" data-g="${g}" onclick="pickG(this)">${stampImg(g,i)}</button>`).join('')}</div>
-    <span class="lbl">Stamp colour</span><div class="colorpick" id="cp" role="group" aria-label="Stamp colour">${INKS.map(([v,l])=>`<button type="button" aria-label="${l}" title="${l}" aria-pressed="${v===inkC}" data-c="${v}" style="background:${v||INK0}" onclick="pickC(this.dataset.c)"></button>`).join('')}
+    ${picRow('stamp','Your own stamp picture (optional)','Square works best, like your logo or a product photo. It replaces the stamp design above on every card.')}
+    <span class="lbl" style="margin-top:14px">Stamp colour</span><div class="colorpick" id="cp" role="group" aria-label="Stamp colour">${INKS.map(([v,l])=>`<button type="button" aria-label="${l}" title="${l}" aria-pressed="${v===inkC}" data-c="${v}" style="background:${v||INK0}" onclick="pickC(this.dataset.c)"></button>`).join('')}
       <label class="sm mu" style="display:inline-flex;align-items:center;gap:8px">Any colour <input type="color" id="cpi" value="${inkC||INK0}" oninput="pickC(this.value)"></label></div>
     <span class="lbl">Header colour</span><div class="colorpick" id="hp" role="group" aria-label="Header colour">${HEADS.map(([v,l])=>`<button type="button" aria-label="${l}" title="${l}" aria-pressed="${v===headC}" data-c="${v}" style="background:${v||HEAD0}" onclick="pickH(this.dataset.c)"></button>`).join('')}
       <label class="sm mu" style="display:inline-flex;align-items:center;gap:8px">Any colour <input type="color" id="hpi" value="${headC||HEAD0}" oninput="pickH(this.value)"></label></div>
@@ -716,10 +720,10 @@ function cardDesign(m){headC=hexOk(m.card_head_color)?m.card_head_color:'';
     <div><div class="page-h" style="padding-top:0"><h3>Live preview</h3><p class="sm">Updates as you pick. Customers see it after you save.</p></div><div id="cdpv">${cdCard()}</div></div></div>`}
 function pickH(v){v=v===HEAD0?'':String(v).toLowerCase();headC=v;$('#hpi').value=v||HEAD0;document.querySelectorAll('#hp button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===v));cdRepaint()}
 async function saveCard(){try{await api('/api/shop/settings','PATCH',{stamp_icon:($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g,stamp_color:inkC,card_head_color:headC});toast('Card design saved');await refresh(true)}catch(e){toast(e.message)}}
-async function upCardImg(kind,f){if(!f)return;try{const b=await shrinkImg(f,640,640,110e3),
+async function upCardImg(kind,f){if(!f)return;try{const b=await shrinkImg(f,...PIC[kind][1]),
     r=await fetch('/api/shop/card-image/'+kind,{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Upload failed');
-  D.me.card_body_ver=d.ver;saveCache();toast('Picture saved');paint(1)}catch(e){toast(e.message==='The source image cannot be decoded.'?'That image could not be read':e.message)}}
-async function rmCardImg(kind){if(!await ask('Remove this picture?','',"Remove",1))return;try{await api('/api/shop/card-image/'+kind,'DELETE');D.me.card_body_ver=0;saveCache();paint(1)}catch(e){toast(e.message)}}
+  D.me[PIC[kind][0]]=d.ver;saveCache();toast('Picture saved');paint(1)}catch(e){toast(e.message==='The source image cannot be decoded.'?'That image could not be read':e.message)}}
+async function rmCardImg(kind){if(!await ask('Remove this picture?','',"Remove",1))return;try{await api('/api/shop/card-image/'+kind,'DELETE');D.me[PIC[kind][0]]=0;saveCache();paint(1)}catch(e){toast(e.message)}}
 function pickG(b){document.querySelectorAll('#gp button').forEach(x=>x.setAttribute('aria-pressed',x===b));cdRepaint()}
 /* stamp colour: '' = the default blue. Gold and green are left out: on the customer card they mean "reward ready" and "redeemed" */
 const INK0='#1b3a9b',INKS=[['','Blue (default)'],['#c92a2a','Red'],['#d6336c','Pink'],['#a61e4d','Berry'],['#7048e8','Purple'],['#e8590c','Orange'],['#7a4a21','Brown'],['#212529','Black']];
@@ -731,10 +735,6 @@ async function save(){
 async function setPaused(p){
   if(p&&!await ask('Pause your loyalty program?','Customers cannot collect stamps or redeem rewards until you resume. Requests waiting now are closed. Stamps and rewards are kept.','Pause program',1))return;
   try{await api('/api/shop/pause','POST',{paused:p});toast(p?'Program paused':'Program resumed');await refresh(true);live()}catch(e){toast(e.message)}}
-/* pictures are shrunk and cropped to w×h on this device, so only a few KB are uploaded and the server never processes images */
-async function shrinkImg(f,w,h=w,max=58e3){const im=new Image();im.src=URL.createObjectURL(f);await im.decode();const c=document.createElement('canvas'),k=Math.min(im.width/w,im.height/h);c.width=w;c.height=h;
-  c.getContext('2d').drawImage(im,(im.width-w*k)/2,(im.height-h*k)/2,w*k,h*k,0,0,w,h);URL.revokeObjectURL(im.src);
-  let b=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!b||b.type!=='image/webp'||b.size>max)b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return b}
 async function upLogo(f){if(!f)return;try{
   const b=await shrinkImg(f,256),r=await fetch('/api/shop/logo',{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Upload failed');
   D.me.logo_ver=d.logo_ver;saveCache();toast('Logo updated');paint(1);
@@ -765,7 +765,7 @@ async function dlQR(){const a=document.createElement('a');a.href=URL.createObjec
 function posterHtml(m,qr){const host=location.host,hd=m.name.length>22?'26pt':m.name.length>12?'32pt':'40pt',nm=m.name.length>26?'24pt':m.name.length>16?'32pt':'40pt',
   contact=[m.address,m.instagram&&'@'+m.instagram,m.phone].filter(Boolean).map(esc).join('  ·  ');
   return `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(m.name)} · poster</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218b">
 <style>
 @page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#0d0d10}
 body{display:grid;place-items:center;padding:12px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -912,6 +912,28 @@ function staffPw(id){sheet(`<h2 style="margin:0 0 10px">New password</h2><p clas
   $('#spok').onclick=async()=>{try{await api('/api/shop/staff/'+id,'PATCH',{password:$('#spw').value});closeSheet();toast('Password changed')}catch(e){toast(e.message)}}}
 async function signOut(){await api('/api/shop/logout','POST').catch(()=>{});store.del(CACHE);store.del('pushsent');D=null;authView()}
 
+/* pictures picked in /start before the account existed wait in this browser. At the owner's first login they go on the card,
+   unless the shop already has its own. Then the saved studio is cleared */
+async function studioPics(){const s=store.get('studio');if(!s||D.me.staff)return;let n=0,bad=0;
+  // data: URL → bytes by hand: the CSP does not let fetch() read data: URLs
+  const blob=u=>{const[h,d]=u.split(','),t=atob(d),a=new Uint8Array(t.length);for(let i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return new Blob([a],{type:h.slice(5,h.indexOf(';'))})};
+  for(const[k,f]of[['stamp','stampImg'],['body','bgImg']])if(s[f]&&!D.me[PIC[k][0]])try{const b=blob(s[f]),
+    r=await fetch('/api/shop/card-image/'+k,{method:'PUT',headers:{'Content-Type':b.type},body:b}),d=await r.json();if(!r.ok)throw 0;D.me[PIC[k][0]]=d.ver;n++}catch{bad++}
+  if(!bad)store.del('studio');if(n){saveCache();paint(1)}}
+/* Need help: the shop describes the problem, we write the email (with the shop's details) and it is sent from their own mail */
+const HELP=['Setting up my card','Plans and payments','Staff and the counter','Customers and stamps','Something is not working','Something else'];
+function helpForm(){sheet(`<h2 style="margin:0 0 6px">Need help?</h2><p class="mu" style="margin-bottom:14px">Tell us what happened. We write the email for you: send it from your own email and we reply within one working day.</p>
+  <label class="lbl" for="hk">What is it about?</label><select id="hk">${HELP.map(t=>`<option>${t}</option>`).join('')}</select>
+  <label class="lbl" for="hm">What happened, or what do you need?</label><textarea id="hm" rows="5" maxlength="1500" placeholder="For example: customers cannot see the reward after the 8th stamp."></textarea>
+  <button class="btn full" id="hgo">Write my email</button>`,1);
+  $('#hgo').onclick=()=>{const k=$('#hk').value,t=$('#hm').value.trim();if(t.length<10){toast('Tell us a little more');return $('#hm').focus()}
+    const m=D.me,su=`Help: ${k} · ${m.name} (${m.code})`,body=`Hi Stampwise support,\n\n${t}\n\n---\nTopic: ${k}\nShop: ${m.name}\nShop code: ${m.code}\n${m.staff?`Staff: ${m.staff.name}\n`:''}Login email: ${m.staff?m.staff.email||'':m.email}\nPlan: ${m.eff?inTrial(m)?'Free trial':planName(m.eff):'None'}\nDevice: ${navigator.userAgent}`,
+      e=encodeURIComponent,to='support@bunkwise.in';
+    sheet(`<h2 style="margin:0 0 6px">Your email is ready</h2><p class="mu" style="margin-bottom:12px">Open it in Gmail or your email app and press Send. It goes to <b>${to}</b>.</p>
+      <textarea readonly rows="9" style="font-size:14px">${esc(body)}</textarea>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${e(su)}&body=${e(body)}">${ic('mail',20)}Open in Gmail</a><a class="btn line" href="mailto:${to}?subject=${e(su)}&body=${e(body)}">Other email app</a><button class="btn line" id="hcp">${ic('copy',18)}Copy</button></div>`,1);
+    $('#hcp').onclick=()=>navigator.clipboard.writeText(`To: ${to}\nSubject: ${su}\n\n${body}`).then(()=>toast('Copied'),()=>toast('Select the text and copy it'))}}
+
 /* ---------- boot ---------- */
 async function boot(){
   // a password reset link from the email: take the secret out of the address bar first
@@ -920,7 +942,7 @@ async function boot(){
   if(c?.me){D={me:c.me,rewards:c.rewards,tiers:c.tiers||[],pending:[],cust:new Map(c.cust.map(x=>[x.id,x])),claims:new Map(c.claims.map(x=>[x.id,x])),c:c.c,l:c.l};paint()}else if(!rl)app.innerHTML=loadingView('Loading your dashboard…'); // instant first paint
   try{await sync(true)}catch(e){if(e.status===401||!D){store.del(CACHE);return authView()}return toast('Offline: showing saved data')}
   if(PATH==='/login'||STAFFP)history.replaceState(null,'',D.me.staff?'/counter':'/shop');
-  paint(true);live();enableAlerts(true);
+  paint(true);live();enableAlerts(true);studioPics();
   if(!D.me.staff&&D.me.legal_ver&&D.me.agreed_ver!==D.me.legal_ver)agreeView();
   if(D.me.paddle&&/[?&]_ptxn=/.test(location.search))loadPaddle().catch(x=>toast(x.message)); // Paddle payment link (e.g. "update card" email): Paddle.js opens that checkout itself
 }

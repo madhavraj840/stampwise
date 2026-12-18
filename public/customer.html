@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218a"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261218a"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261218b"></script><script src="/cards.js?v=20261218b"></script>
 <script>
 let me,data,rw,note,draft={},rtab='claim';
 const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
@@ -15,7 +15,7 @@ const MSG={joined:'You joined the card. Show your QR at the counter when you pay
   full:'Your card is full. Redeem your reward to start a new card.',hour_limit:'You have already asked twice this hour. Please try again later.',day_limit:'You have reached today\'s limit of stamp requests. Try again tomorrow.'};
 const logoUrl=c=>c.logo_ver?`/api/logo/${c.shop_id||c.id}?v=${c.logo_ver}`:'';
 /* top bar: wordmark on top-level screens, a labelled Back button on inner screens */
-const mast=(t,side)=>`<header class="bar-top">${LOGO}<span class="t"></span><span class="side">${side||''}</span>${TT}</header>`;
+const mast=(t,side)=>`<header class="bar-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a><span class="t"></span><span class="side">${side||''}</span>${TT}</header>`;
 const backBar=(label,title)=>`<header class="bar-top"><a class="back" href="#home" aria-label="Back to ${esc(label)}">${ic('arrow-left',22)}<span>${esc(label)}</span></a><span class="t" style="text-align:center">${esc(title||'')}</span><span class="side" style="min-width:90px"></span></header>`;
 
 /* ---------- join / sign in ----------

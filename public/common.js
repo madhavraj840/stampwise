@@ -83,6 +83,10 @@ const mapsUrl=(lat,lng,q)=>'https://www.google.com/maps/'+(lat!=null?`dir/?api=1
 const codeBox=(id='code')=>`<input id="${id}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="font:600 28px var(--mono);letter-spacing:.3em;text-align:center">`;
 const fmtDate=d=>d?new Date(d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'-';
 const fmtTime=d=>d?new Date(d).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'-';
+/* pictures are shrunk and cropped to w×h on this device, so only a few KB are uploaded and the server never processes images */
+async function shrinkImg(f,w,h=w,max=58e3){const im=new Image();im.src=URL.createObjectURL(f);await im.decode();const c=document.createElement('canvas'),k=Math.min(im.width/w,im.height/h);c.width=w;c.height=h;
+  c.getContext('2d').drawImage(im,(im.width-w*k)/2,(im.height-h*k)/2,w*k,h*k,0,0,w,h);URL.revokeObjectURL(im.src);
+  let b=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!b||b.type!=='image/webp'||b.size>max)b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return b}
 /* one stamp impression: double ring + shop glyph, slightly rotated and offset like a real hand stamp */
 function stampImg(name,i=0){
   const r=((i*53)%17)-8,dx=(((i*29)%7)-3)*.7,dy=(((i*41)%7)-3)*.7,o=(.86+((i*13)%10)/70).toFixed(2);
@@ -94,10 +98,12 @@ function stampImg(name,i=0){
 const cols=n=>n<=5?n:n<=8?4:n<=10?5:6;
 const ink=c=>/^#[0-9a-f]{6}$/i.test(c.stamp_color||'')?`--stamp:${c.stamp_color};`:''; // checked again: it goes into a style attribute
 const rewardImg=r=>r.img_ver?`/api/reward-img/${r.id}?v=${r.img_ver}`:'';
+// the shop's own stamp picture when it uploaded one, otherwise the built-in design
+const stampSrc=c=>`/api/card-img/${+c.shop_id}/stamp?v=${+c.stamp_img_ver}`,stampOf=(c,i)=>c.stamp_img_ver?`<span class="stampimg own" style="--r:${((i*53)%17)-8}deg"><img alt="" src="${stampSrc(c)}"></span>`:stampImg(c.stamp_icon,i);
 const slots=(c,tap)=>`<div class="slots" style="grid-template-columns:repeat(${cols(c.card_size)},1fr)">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
   if(rws.length&&!wait){const live=on&&rws.find(r=>c.claims.some(l=>l.reward_id===r.id)),done=on&&!live&&rws.find(r=>(c.redeemed||[]).includes(r.id)),r=live||done||rws[0];
     const T=tap?'button':'div';return `<${T} class="slot ${on?(live?'gold':done?'done':''):'gift'}" data-r="${r.id}" ${tap?`onclick="${tap}(${c.shop_id},${r.id},this)"`:''} aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${on?stampImg('gift',i):ic('gift',22)}</${T}>`}
-  return `<div class="slot ${rws.length?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${wait?', waiting for approval':''}"`}>${on?stampImg(c.stamp_icon,i):wait?ic('hourglass',22):`<span class="ghost">${glyph(c.stamp_icon,24)}</span>`}</div>`}).join('')}</div>`;
+  return `<div class="slot ${rws.length?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${wait?', waiting for approval':''}"`}>${on?stampOf(c,i):wait?ic('hourglass',22):`<span class="ghost">${c.stamp_img_ver?`<img class="simg" alt="" src="${stampSrc(c)}">`:glyph(c.stamp_icon,24)}</span>`}</div>`}).join('')}</div>`;
 /* ---- the shop's card look: header colour with the triangle pattern (CSS), background picture (veiled so stamps read).
    Customers above Regular get lv1..lv4 (their level's rank): the triangles move, glow and shine more at each level.
    Colours and badges are checked again here because they go into style and class attributes. ---- */

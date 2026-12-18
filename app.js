@@ -332,7 +332,7 @@ app.get('/api/cards/:shopId(\\d{1,9})/status',C,h(async(req,res)=>{
 app.get('/api/home',C,h(async(req,res)=>{
   const [me,cards,rw,claims]=await Promise.all([
     one('select * from customers where id=$1',[req.uid]),
-    q(`select s.id shop_id,s.name,s.slug,s.phone,s.address,s.hours,s.card_size,s.stamp_icon,s.stamp_color,s.card_head_color,s.card_body_ver,s.paused,s.review_url,s.instagram,s.whatsapp,s.logo_ver,k.stamps,k.visits,s.referral_stamps,s.card_type,s.card_cfg,s.lat,s.lng,k.balance::int balance,to_char(k.valid_until,'YYYY-MM-DD') valid_until,s.currency,
+    q(`select s.id shop_id,s.name,s.slug,s.phone,s.address,s.hours,s.card_size,s.stamp_icon,s.stamp_color,s.card_head_color,s.card_body_ver,s.stamp_img_ver,s.paused,s.review_url,s.instagram,s.whatsapp,s.logo_ver,k.stamps,k.visits,s.referral_stamps,s.card_type,s.card_cfg,s.lat,s.lng,k.balance::int balance,to_char(k.valid_until,'YYYY-MM-DD') valid_until,s.currency,
       (select count(*) from referrals f where f.shop_id=s.id and f.referrer_id=k.customer_id and f.rewarded_at is not null)::int friends,
       -- stamps are wiped after N months without a visit (shop setting): the card shows the date
       case when s.stamp_expiry_months is not null and k.stamps>0 then coalesce(k.last_visit,k.created_at)+make_interval(months=>s.stamp_expiry_months) end expires,
@@ -520,7 +520,7 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
 app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
   res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
-const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
+const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',SC0,h(async(req,res)=>{
@@ -836,16 +836,16 @@ app.delete('/api/shop/purchases/:id(\\d{1,9})',S,h(async(req,res)=>{
   if(!r)throw err(404,'Already deleted');res.json({ok:true});
 }));
 /* ---- card background picture (the header is always the triangle pattern, drawn in CSS): shrunk in the shop's browser, checked here like the logo ---- */
-const CARD_VER={head:'card_head_ver',body:'card_body_ver'};
-app.put('/api/shop/card-image/:kind(body)',S,limit('cimg',30,864e5,req=>req.uid),express.raw({type:()=>true,limit:'120kb'}),h(async(req,res)=>{
+const CARD_VER={head:'card_head_ver',body:'card_body_ver',stamp:'stamp_img_ver'};
+app.put('/api/shop/card-image/:kind(body|stamp)',S,limit('cimg',30,864e5,req=>req.uid),express.raw({type:()=>true,limit:'120kb'}),h(async(req,res)=>{
   const b=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0),t=IMG.find(([,ok])=>ok(b));if(!t)throw err(400,'Use a JPG, PNG or WebP image');const v=CARD_VER[req.params.kind];
   const r=await one(`with i as(insert into shop_card_images values($1,$2,$3,$4) on conflict(shop_id,kind) do update set type=excluded.type,img=excluded.img)
     update shops set ${v}=${v}+1 where id=$1 returning ${v} ver`,[req.uid,req.params.kind,t[0],b]);
   res.json({ver:r.ver});
 }));
-app.delete('/api/shop/card-image/:kind(head|body)',S,h(async(req,res)=>{const v=CARD_VER[req.params.kind];
+app.delete('/api/shop/card-image/:kind(head|body|stamp)',S,h(async(req,res)=>{const v=CARD_VER[req.params.kind];
   await q(`with i as(delete from shop_card_images where shop_id=$1 and kind=$2) update shops set ${v}=0 where id=$1`,[req.uid,req.params.kind]);res.json({ok:true})}));
-app.get('/api/card-img/:id(\\d{1,9})/:kind(head|body)',h(async(req,res)=>{
+app.get('/api/card-img/:id(\\d{1,9})/:kind(head|body|stamp)',h(async(req,res)=>{
   const l=await one('select type,img from shop_card_images where shop_id=$1 and kind=$2',[+req.params.id,req.params.kind]);if(!l)return res.status(404).end();
   res.set('Cache-Control','public, max-age=31536000, immutable').type(l.type).send(l.img);
 }));

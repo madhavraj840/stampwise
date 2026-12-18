@@ -14,15 +14,16 @@ const cardInk=hex=>{const n=parseInt(String(hex||'#122D40').slice(1),16),r=n>>16
 function swCard(o={}){
   const T=CARD_TYPES[o.type]||CARD_TYPES.stamp,bg=o.color||'#122D40',fg=o.text||cardInk(bg),e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const shop=o.shop||'Your shop',ini=e(shop.trim()[0]||'S').toUpperCase();
-  const body=o.body!=null?o.body:o.type==='stamp'||!o.type?swDots(o.size||10,o.filled??4,o.stampIcon):
+  const body=o.body!=null?o.body:o.type==='stamp'||!o.type?swDots(o.size||10,o.filled??4,o.stampIcon,o.stampImg&&e(o.stampImg)):
     `<div class="wc-big">${e(o.value??'')}</div>${o.meter!=null?`<div class="wc-meter"><i style="width:${Math.max(0,Math.min(100,o.meter))}%"></i></div>`:''}`;
-  return`<div class="wc" style="--wbg:${e(bg)};--wfg:${e(fg)}">
+  return`<div class="wc" style="--wbg:${e(bg)};--wfg:${e(fg)}${o.bg?`;background-image:linear-gradient(color-mix(in srgb,var(--wbg) 70%,transparent),color-mix(in srgb,var(--wbg) 70%,transparent)),url('${e(o.bg)}');background-size:cover;background-position:center`:''}">
 <div class="wc-top"><span class="wc-logo">${o.logo?`<img src="${e(o.logo)}" alt="">`:ini}</span><b class="wc-shop">${e(shop)}</b>${o.kv!=null&&o.kv!==''?`<span class="wc-kv">${e(o.k||T.k)}<b>${e(o.kv)}</b></span>`:''}</div>
 <div class="wc-body">${body}</div>
 <div class="wc-foot"><span>Member<b>${e(o.name||'Your customer')}</b></span><span class="r">${e(o.type==='stamp'||!o.type?'Reward':T.t)}<b>${e(o.foot||'')}</b></span></div></div>`;
 }
-function swDots(n,f,icon){let h='<div class="wc-dots" style="--n:'+Math.min(n,10)+'">';for(let i=0;i<n;i++)h+=`<i class="${i<f?'on':''}${i===n-1?' gift':''}">${i<f?(typeof glyph==='function'?glyph(icon||'star',18):'✓'):i===n-1&&typeof ic==='function'?ic('gift',16):''}</i>`;return h+'</div>'}
+function swDots(n,f,icon,img){let h='<div class="wc-dots" style="--n:'+Math.min(n,10)+'">';for(let i=0;i<n;i++)h+=`<i class="${i<f?'on':''}${i===n-1?' gift':''}">${i<f?(img?`<img src="${img}" alt="">`:typeof glyph==='function'?glyph(icon||'star',18):'✓'):i===n-1&&typeof ic==='function'?ic('gift',16):''}</i>`;return h+'</div>'}
 const CARD_CSS=`
+.wc-dots i img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .wc{--wbg:#122D40;--wfg:#FFFDF6;position:relative;width:100%;max-width:360px;aspect-ratio:1.586;border-radius:18px;background:var(--wbg);color:var(--wfg);padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 14px 30px -14px rgba(5,24,11,.55);overflow:hidden;font-family:var(--font,system-ui);text-align:left;isolation:isolate}
 .wc::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.16),transparent 55%);pointer-events:none;z-index:-1}
 .wc-top{display:flex;align-items:center;gap:10px;min-width:0}

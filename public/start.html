@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Create your loyalty card · Stampwise</title><meta name="description" content="Design your shop's loyalty card in two minutes. Stamp cards, points, prepaid, memberships, visit packs and coupons.">
-<meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218a">
+<meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218b">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
 body{background:var(--bg)}
@@ -21,7 +21,14 @@ body{background:var(--bg)}
 .types{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .types button{min-height:50px;padding:0 14px;border-radius:var(--r);border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:600 16px var(--font);text-align:left;cursor:pointer}
 .types button[aria-checked=true]{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-s)}
-.types-ex{font-size:15px;color:var(--mu);margin:12px 0 0;min-height:2.6em}
+.tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.tcards button{display:grid;gap:3px;align-content:start;padding:10px 10px 12px;border-radius:var(--r);border:1.5px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;font:14px/1.35 var(--font);cursor:pointer}
+.tcards button[aria-checked=true]{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-s)}
+.tcards .tc{pointer-events:none;margin-bottom:10px}.tcards .tc .wc{max-width:none;padding:10px 12px;border-radius:12px}.tcards .tc .wc-shop{font-size:13px}.tcards .tc .wc-foot,.tcards .tc .wc-kv{font-size:9px}.tcards .tc .wc-big{font-size:24px}.tcards b{font-size:16px}.tcards span{color:var(--mu)}@media(max-width:480px){.tcards{grid-template-columns:1fr 1fr}.tcards .tc .wc-foot,.tcards .tc .wc-kv{display:none}.tcards .tc .wc{justify-content:space-around}.tcards .tc .wc-shop{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.sug{margin:-6px 0 18px}.sug button{min-height:38px;padding:0 14px;font-size:14px;font-weight:500}
+.picrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.picrow img{width:52px;height:52px;object-fit:cover;border-radius:12px;border:1.5px solid var(--line)}.picrow img.stampImg{border-radius:50%}.picrow .btn{margin:0;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){.st-prev.done .wc-dots i.on{animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}@keyframes pop{from{transform:scale(.2);opacity:0}}
+.st-prev.done .wc-dots i:nth-child(2){animation-delay:0.12s}.st-prev.done .wc-dots i:nth-child(3){animation-delay:0.24s}.st-prev.done .wc-dots i:nth-child(4){animation-delay:0.36s}.st-prev.done .wc-dots i:nth-child(5){animation-delay:0.48s}.st-prev.done .wc-dots i:nth-child(6){animation-delay:0.60s}.st-prev.done .wc-dots i:nth-child(7){animation-delay:0.72s}.st-prev.done .wc-dots i:nth-child(8){animation-delay:0.84s}.st-prev.done .wc-dots i:nth-child(9){animation-delay:0.96s}.st-prev.done .wc-dots i:nth-child(10){animation-delay:1.08s}}
 .sw{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;align-items:center}.sw button,.sw label{width:44px;height:44px;border-radius:50%;border:3px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);cursor:pointer;position:relative}
 .sw button[aria-pressed=true],.sw label.on{box-shadow:0 0 0 3px var(--acc)}
 .sw label{display:grid;place-items:center;background:var(--surface);color:var(--ink)}.sw label input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0}
@@ -37,7 +44,7 @@ body{background:var(--bg)}
   .st-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}}
 @media(prefers-reduced-motion:no-preference){.st-form.anim{animation:in .25s ease}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
 </style>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261217a"></script><script src="/cards.js?v=20261218a"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261218b"></script><script src="/cards.js?v=20261218b"></script>
 </head><body><div id="app"></div>
 <script>
 /* /start: design the card first (live preview), create the account last. Everything chosen here can be changed later in Settings. */
@@ -48,27 +55,36 @@ const COLORS=['#0E1433','#2236B8','#151515','#1D6B52','#0B6E8A','#E4572E','#FFE0
 let S=store.get('studio')||{step:1,name:'',kind:'Café',type:'stamp',reward:'Free coffee',stamps:8,icon:'coffee',color:COLORS[0],cfg:{}};
 if(CARD_TYPES[q.get('type')])S.type=q.get('type');
 const save=()=>store.set('studio',{...S,email:'',pw:''}),STEPS=5;
-const preview=()=>{const g=S.cfg,t=S.type,v={points:['120 pts',40],prepaid:[money(500,curOf(S.cc||'IN')),null],membership:['Active',null],pack:[(g.visits||10)+' visits',80],coupon:[g.offer||'20% off your next visit',null],levels:['Gold',60]}[t]||[];
-  return swCard({type:t,shop:S.name||'Your shop',color:S.color,name:'Your customer',size:Math.min(+S.stamps||8,10),filled:3,stampIcon:S.icon,kv:t==='stamp'?'3 / '+(S.stamps||8):'',value:v[0],meter:v[1],foot:t==='stamp'?S.reward:t==='membership'?(g.months||1)+' mo':''})};
+const preview=(t=S.type)=>{const g=S.cfg,v={points:['120 pts',40],prepaid:[money(500,curOf(S.cc||'IN')),null],membership:['Active',null],pack:[(g.visits||10)+' visits',80],coupon:[g.offer||'20% off your next visit',null],levels:['Gold',60]}[t]||[];
+  return swCard({type:t,shop:S.name||'Your shop',color:S.color,name:'Your customer',size:Math.min(+S.stamps||8,10),filled:S.step===5?Math.min(+S.stamps||8,10)-1:3,stampIcon:S.icon,stampImg:S.stampImg,bg:S.bgImg,kv:t==='stamp'?(S.step===5?(S.stamps||8)-1:3)+' / '+(S.stamps||8):'',value:v[0],meter:v[1],foot:t==='stamp'?S.reward:t==='membership'?(g.months||1)+' mo':''})};
 function draw(){save();const st=S.step;
   app.innerHTML=`<header class="st-top"><a class="word" href="/?home" aria-label="Stampwise home">${LOGO}</a><div class="sp"></div>${TT}<div class="st-prog" role="progressbar" aria-valuemin="1" aria-valuemax="${STEPS}" aria-valuenow="${st}" aria-label="Step ${st} of ${STEPS}"><i style="width:${draw.pct||st/STEPS*100}%"></i></div><div class="sp hide-s"></div><a class="sm hide-s" href="/login">Have an account? Log in</a></header>
-  <main class="st"><section class="st-form${draw.anim?' anim':''}" aria-live="polite">${[,step1,step2,step3,step4,step5][st]()}</section>
-  <aside class="st-prev" aria-label="Card preview"><div id="pv" style="width:100%;display:grid;justify-items:center">${preview()}</div></aside></main>`;
+  <main class="st"><section class="st-form${draw.anim?' anim':''}" aria-live="polite">${[,step2,step1,step3,step4,step5][st]()}</section>
+  <aside class="st-prev${st===5?' done':''}" aria-label="Card preview"><div id="pv" style="width:100%;display:grid;justify-items:center">${preview()}</div></aside></main>`;
   draw.pct=st/STEPS*100;const bar=app.querySelector('.st-prog i');requestAnimationFrame(()=>requestAnimationFrame(()=>bar.style.width=draw.pct+'%'));
   const f=app.querySelector('.st-form input:not([type=color]),.st-form select');if(f&&matchMedia('(min-width:861px)').matches)f.focus({preventScroll:true})}
+/* own stamp picture and card background: shrunk here, kept in this browser (with the rest of the studio) and put on the card at the first login */
+const PICS={stampImg:[160,160,40e3],bgImg:[640,640,110e3]};
+async function pic(k,f){if(!f)return;try{const b=await shrinkImg(f,...PICS[k]);S[k]=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});draw()}catch{toast('That image could not be read')}}
+const picRow=(k,label,help)=>`<label class="lbl">${label}</label><div class="picrow">${S[k]?`<img alt="" src="${S[k]}" class="${k}">`:''}<label class="btn line sm">${ic('upload',18)}${S[k]?'Change':'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="pic('${k}',this.files[0])"></label>${S[k]?`<button class="btn line sm" onclick="S.${k}='';draw()">Remove</button>`:''}</div><p class="sm mu" style="margin:-8px 0 18px">${help}</p>`;
 const live=()=>{$('#pv').innerHTML=preview();save()};
 // Continue: full width at the bottom, in the thumb zone. Back: grey, under the form, seen once the shop scrolls down
 const nav=(next='Continue',busy)=>`<div class="st-nav"><button class="btn big full" id="nx" onclick="go(1)" ${busy?`data-busy="${busy}"`:''}>${next}</button></div>${S.step>1?`<button class="st-back" onclick="go(-1)">${ic('arrow-left',18)}Back</button>`:''}`;
 const head=(t,p)=>`<span class="st-step">Step ${S.step} of ${STEPS}</span><h1>${t}</h1><p class="mu">${p}</p>`;
-function step1(){return head('Pick your card','Most shops start with a stamp card. You can change it later.')+`<div class="types" role="radiogroup" aria-label="Card type">${CARD_ORDER.map(k=>`<button role="radio" aria-checked="${k===S.type}" onclick="pickType('${k}')">${CARD_TYPES[k].t}</button>`).join('')}</div><p class="types-ex" id="tex">${esc(CARD_TYPES[S.type].ex)}</p>`+nav()}
-function pickType(k){S.type=k;app.querySelectorAll('.types button').forEach(b=>b.setAttribute('aria-checked',b.textContent===CARD_TYPES[k].t));$('#tex').textContent=CARD_TYPES[k].ex;live()}
+function step1(){return head(`Pick the card for ${esc(S.name.trim()||'your shop')}`,'Seven kinds, all in your name already. Tap one to try it on. Most shops start with a stamp card.')+`<div class="tcards" role="radiogroup" aria-label="Card type">${CARD_ORDER.map(k=>`<button role="radio" aria-checked="${k===S.type}" data-t="${k}" onclick="pickType('${k}')"><div class="tc" aria-hidden="true">${preview(k)}</div><b>${CARD_TYPES[k].t}</b><span>${esc(CARD_TYPES[k].ex)}</span></button>`).join('')}</div>`+nav()}
+function pickType(k){S.type=k;app.querySelectorAll('.tcards button').forEach(b=>b.setAttribute('aria-checked',b.dataset.t===k));live()}
+const IDEAS={Café:['Free coffee','A pastry on us','Free cold coffee'],Bakery:['Free pastry','A free loaf of the day','A box of six cookies'],Restaurant:['Free dessert','Free starter','A free main course'],Salon:['Free facial','Free hair wash','Free manicure'],Gym:['Free protein shake','A free PT session','One week free'],Retail:['10% off','A free gift','A free tote bag'],Laundry:['Free wash','Free ironing','One item dry-cleaned free'],Other:['Free gift','10% off','A free visit']};
+const setRw=v=>{S.reward=v;S.rewardEdited=1;$('#rw').value=v;live()};
+const hint=n=>n<6?'Short cards fill fast: good when each visit is a big spend.':n>10?'Long cards feel far away. Most shops pick 6 to 10.':'The sweet spot for most shops: close enough to feel reachable.';
 const kindOf=()=>KINDS.find(x=>x[0]===S.kind)||KINDS[0];
-function step2(){return head('What is your shop called?','Customers see this name on their card.')+`<label class="lbl" for="n">Shop name</label><input id="n" name="name" maxlength="80" autocomplete="name" value="${esc(S.name)}" placeholder="${esc(kindOf()[3])}" oninput="S.name=this.value;live()" onkeydown="if(event.key==='Enter')go(1)">
+function step2(){return head('What is your shop called?','Type the name and watch it land on the card. Then pick your kind of shop: we start you with a stamp and a reward that suit it.')+`<label class="lbl" for="n">Shop name</label><input id="n" name="name" maxlength="80" autocomplete="name" value="${esc(S.name)}" placeholder="${esc(kindOf()[3])}" oninput="S.name=this.value;live()" onkeydown="if(event.key==='Enter')go(1)">
   <label class="lbl">What kind of shop?</label><div class="chips">${KINDS.map(([k,i])=>`<button aria-pressed="${S.kind===k}" data-k="${k}" onclick="kind('${k}')">${glyph(i,18)}${k}</button>`).join('')}</div>`+nav()}
 function kind(k){S.kind=k;const m=kindOf();S.icon=m[1];if(!S.rewardEdited)S.reward=m[2];$('#n').placeholder=m[3];app.querySelectorAll('.chips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));live()}
-const stamps=d=>{S.stamps=Math.max(3,Math.min(30,(+S.stamps||8)+d));$('#sn').value=S.stamps;$('#sm').disabled=S.stamps<=3;$('#sp').disabled=S.stamps>=30;live()};
+const stamps=d=>{S.stamps=Math.max(3,Math.min(30,(+S.stamps||8)+d));$('#sn').value=S.stamps;$('#sm').disabled=S.stamps<=3;$('#sp').disabled=S.stamps>=30;$('#sh').textContent=hint(S.stamps);live()};
+const num=(k,l,ph)=>`<label class="lbl" for="c_${k}">${l}</label><input id="c_${k}" inputmode="numeric" value="${esc(S.cfg[k]??'')}" placeholder="${ph}" oninput="S.cfg.${k}=this.value;live()">`;
+const txt=(k,l,ph)=>`<label class="lbl" for="c_${k}">${l}</label><input id="c_${k}" maxlength="80" value="${esc(S.cfg[k]??'')}" placeholder="${ph}" oninput="S.cfg.${k}=this.value;live()">`;
 function step3(){const t=S.type,body={
-  stamp:`<label class="lbl" for="rw">Reward</label><input id="rw" maxlength="80" value="${esc(S.reward)}" oninput="S.reward=this.value;S.rewardEdited=1;live()"><label class="lbl" id="snl">Stamps to get it</label><div class="step" role="group" aria-labelledby="snl"><button id="sm" aria-label="One stamp less" onclick="stamps(-1)" ${S.stamps<=3?'disabled':''}>−</button><output id="sn" aria-live="polite">${+S.stamps||8}</output><button id="sp" aria-label="One stamp more" onclick="stamps(1)" ${S.stamps>=30?'disabled':''}>+</button></div><p class="sm mu">Add more rewards later, like a small one at 5 stamps.</p>`,
+  stamp:`<label class="lbl" for="rw">Reward</label><input id="rw" maxlength="80" value="${esc(S.reward)}" oninput="S.reward=this.value;S.rewardEdited=1;live()"><div class="chips sug" aria-label="Reward ideas">${(IDEAS[S.kind]||IDEAS.Other).map(r=>`<button type="button" onclick="setRw(this.textContent)">${esc(r)}</button>`).join('')}</div><label class="lbl" id="snl">Stamps to get it</label><div class="step" role="group" aria-labelledby="snl"><button id="sm" aria-label="One stamp less" onclick="stamps(-1)" ${S.stamps<=3?'disabled':''}>−</button><output id="sn" aria-live="polite">${+S.stamps||8}</output><button id="sp" aria-label="One stamp more" onclick="stamps(1)" ${S.stamps>=30?'disabled':''}>+</button></div><p class="sm mu"><span id="sh">${hint(+S.stamps||8)}</span> You can add more rewards later, like a small one at 5 stamps.</p>`,
   points:num('per','Spend for 1 point','10')+txt('rw0','First reward','Free coffee')+num('rc0','Points for it','100'),
   prepaid:num('bonus','Top-up bonus (%)','10')+'<p class="sm mu">Example: a customer tops up 1,000 and gets 1,100 to spend.</p>',
   membership:`<label class="lbl" for="c_months">Length</label><select id="c_months" onchange="S.cfg.months=+this.value;live()">${[1,3,6,12].map(n=>`<option value="${n}" ${+(S.cfg.months||1)===n?'selected':''}>${n} month${n>1?'s':''}</option>`).join('')}</select>`+num('price','Price','999')+txt('perk','Perk','10% off every visit'),
@@ -76,14 +92,14 @@ function step3(){const t=S.type,body={
   coupon:txt('offer','The offer','20% off your next visit')+num('days','Valid for (days)','30'),
   levels:'<p>Customers move up as they spend: you set the levels and their rewards in your dashboard after sign-up.</p>'}[t];
   return head(t==='stamp'?'What do customers get?':'Set up your '+CARD_TYPES[t].t.toLowerCase(),'Keep it simple. A clear reward gets more people to join.')+body+nav()}
-function step4(){const own=!COLORS.includes(S.color);return head('Make it yours','Pick your colour'+(S.type==='stamp'?' and stamp.':'.'))+`<label class="lbl">Card colour</label><div class="sw">${COLORS.map(c=>`<button aria-label="Colour ${c}" aria-pressed="${S.color===c}" style="background:${c}" onclick="S.color='${c}';draw()"></button>`).join('')}<label class="${own?'on':''}" title="Your own colour" style="${own?`background:${S.color}`:''}">${own?'':ic('plus',20)}<input type="color" aria-label="Your own colour" value="${S.color}" oninput="S.color=this.value;live()" onchange="draw()"></label></div>
-  ${S.type==='stamp'?`<label class="lbl">Stamp</label><div class="icons">${STAMP_NAMES.map(n=>`<button aria-label="${n} stamp" aria-pressed="${S.icon===n}" onclick="S.icon='${n}';draw()">${glyph(n,24)}</button>`).join('')}</div>`:''}<p class="sm mu">You can add your logo after sign-up.</p>`+nav()}
-function step5(){return head('Create your account','Your card is ready. Save it with your email.')+`<label class="lbl" for="e">Email</label><input id="e" type="email" autocomplete="username" value="${esc(S.email||'')}" oninput="S.email=this.value">
+function step4(){const own=!COLORS.includes(S.color);return head('Make it yours','Pick your colour'+(S.type==='stamp'?' and stamp.':'.')+' Every change shows on the card straight away.')+`<label class="lbl">Card colour</label><div class="sw">${COLORS.map(c=>`<button aria-label="Colour ${c}" aria-pressed="${S.color===c}" style="background:${c}" onclick="S.color='${c}';draw()"></button>`).join('')}<label class="${own?'on':''}" title="Your own colour" style="${own?`background:${S.color}`:''}">${own?'':ic('plus',20)}<input type="color" aria-label="Your own colour" value="${S.color}" oninput="S.color=this.value;live()" onchange="draw()"></label></div>
+  ${S.type==='stamp'?`<label class="lbl">Stamp</label><div class="icons">${STAMP_NAMES.map(n=>`<button aria-label="${n} stamp" aria-pressed="${!S.stampImg&&S.icon===n}" onclick="S.icon='${n}';S.stampImg='';draw()">${glyph(n,24)}</button>`).join('')}</div>`+picRow('stampImg','Or your own stamp picture (optional)','Square works best, like your logo or a product photo.'):''}${picRow('bgImg','Card background (optional)','A photo of your shop or a texture. It is tinted with your card colour so the text stays clear.')}<p class="sm mu">You can add your logo after sign-up.</p>`+nav()}
+function step5(){return head(`${esc(S.name.trim()||'Your')}${S.name.trim()?'’s':''} card is ready`,'Save it with your email. Customers can join it today.')+`<label class="lbl" for="e">Email</label><input id="e" type="email" autocomplete="username" value="${esc(S.email||'')}" oninput="S.email=this.value">
   <label class="lbl" for="pw">Password</label><input id="pw" type="password" autocomplete="new-password" data-pwm oninput="S.pw=this.value" onkeydown="if(event.key==='Enter')go(1)">
   <label class="chk"><input type="checkbox" onchange="$('#pw').type=this.checked?'text':'password'"> Show password</label>
   <p class="sm mu">By selecting <b>Create my card</b>, you agree to the <a href="/terms" target="_blank">Terms of Service</a> and the <a href="/dpa" target="_blank">Data Processing Agreement</a>, confirm you have read the <a href="/privacy" target="_blank">Privacy Policy</a>, and confirm you can accept them for your business. We will email you a code to confirm.</p>`+nav('Create my card','Creating…')}
 function go(d){
-  if(d>0&&S.step===2&&S.name.trim().length<2){toast('Enter your shop name');return $('#n').focus()}
+  if(d>0&&S.step===1&&S.name.trim().length<2){toast('Enter your shop name');return $('#n').focus()}
   if(d>0&&S.step===3&&S.type==='stamp'&&S.reward.trim().length<2){toast('Describe the reward');return $('#rw').focus()}
   if(d>0&&S.step===STEPS)return signup();
   S.step=Math.max(1,Math.min(STEPS,S.step+d));draw.anim=1;draw();draw.anim=0;scrollTo(0,0)}
@@ -95,7 +111,7 @@ async function signup(){const cc=S.cc||'IN',g={...S.cfg};
       card:{type:S.type,cfg:g,color:S.color,icon:S.icon,reward:S.reward,stamps:S.stamps}});
     codeStep(r,cred)}catch(e){toast(e.message);$('#nx').disabled=false}}
 function codeStep(t,cred){app.querySelector('.st-prev').hidden=true;
-  inboxView($('.st-form'),{t,go:'Open my dashboard',verify:async code=>{await api('/api/shop/verify','POST',{ticket:t.ticket,code});store.del('studio');location.href='/shop'},
+  inboxView($('.st-form'),{t,go:'Open my dashboard',verify:async code=>{await api('/api/shop/verify','POST',{ticket:t.ticket,code});location.href='/shop'},
     resend:()=>api('/api/shop/login','POST',cred),change:()=>{S.step=5;draw()}})}
 /* the shop's country (phone prefix, currency, time zone) is guessed, not asked: the IP country, else the browser's region, else India.
    It can be changed later in Settings */
