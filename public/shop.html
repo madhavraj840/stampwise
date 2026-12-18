@@ -607,7 +607,7 @@ function planView(){const m=D.me,paid=isPaid(m);if(m.staff)return `<div class="r
     <div class="pr" data-plan="${p.key}">${planPrice(p.key)}</div><ul>${p.feat.map(f=>`<li>${ic('check',18)}${esc(f)}</li>`).join('')}</ul>
     ${p.key===m.eff&&paid?'':m.paddle&&!m.paddle_sub?`<button class="btn${p.hot?'':' line'}" data-busy="Opening…" onclick="buy('${p.key}',this)">${ic('verified',20)}Get ${p.name}</button>`:m.paddle_sub?'':`<a class="btn${p.hot?'':' line'}" href="${upMsg(p.key)}" >${ic('mail',20)}Get ${p.name}</a>`}</div>`).join('')}</div>
   ${m.paddle_sub&&m.paddle?`<p style="margin-top:16px"><button class="btn line" data-busy="Opening…" onclick="portal(this)">${ic('receipt',20)}Manage subscription</button></p><p class="sm mu">Cancel, change your card or download invoices. To switch plan, email support@bunkwise.in.</p>`:''}
-  <p class="sm mu" style="margin-top:14px">${m.paddle?'Secure payment by Paddle. Prices per month; tax is added at checkout where it applies. Cancel any time. <a href="/terms" target="_blank">Terms</a> · <a href="/refunds" target="_blank">Refund policy</a>':'Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, before tax.'}</p>`}
+  <p class="sm mu" style="margin-top:14px">${m.paddle?'Secure payment by Paddle. Prices per month, tax included: nothing is added at checkout. Cancel any time. <a href="/terms" target="_blank">Terms</a> · <a href="/refunds" target="_blank">Refund policy</a>':'Online payment is coming soon. For now, email us at support@bunkwise.in and we switch your plan on the same day. Prices per month, tax included.'}</p>`}
 // Paddle checkout: load Paddle.js once, open the overlay, and confirm the payment with our server when it completes
 let paddleReady;
 const loadPaddle=()=>paddleReady=paddleReady||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.paddle.com/paddle/v2/paddle.js';sc.onerror=()=>{paddleReady=null;no(new Error('Could not load the payment page. Check your connection.'))};
@@ -619,7 +619,7 @@ async function buy(k,b){if(b)b.disabled=true;try{const P=await loadPaddle();
   P.Checkout.open({items:[{priceId:D.me.paddle.ids[k],quantity:1}],...(D.me.email?{customer:{email:D.me.email}}:{}),customData:{shop_id:String(D.me.id)},settings:{displayMode:'overlay',theme:'light'}})}
   catch(x){toast(x.message)}finally{if(b)b.disabled=false}}
 async function portal(b){b.disabled=true;try{location.href=(await api('/api/shop/paddle/portal','POST')).url}catch(x){toast(x.message);b.disabled=false}}
-function planPrice(k){const p=PRICES?.prices.find(x=>x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:PRICES.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month + tax</small>`:'&nbsp;'}
+function planPrice(k){const p=PRICES?.prices.find(x=>x.plan===k);return p?`${new Intl.NumberFormat(undefined,{style:'currency',currency:PRICES.currency,maximumFractionDigits:0}).format(p.monthly)} <small>/ month</small>`:'&nbsp;'}
 async function loadPlans(){try{PRICES=PRICES||await api('/api/plans?cur='+encodeURIComponent(D.me.currency||''));document.querySelectorAll('.pr[data-plan]').forEach(e=>e.innerHTML=planPrice(e.dataset.plan))}catch{}}
 // trial over and not paid: wipe this device's copy of the customer list (the server stops sending it too)
 function trialEnded(){if(D.me.locked&&(D.cust.size||D.claims.size)){D.cust=new Map();D.claims=new Map();D.pending=[];store.del(CACHE)}}

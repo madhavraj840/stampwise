@@ -473,12 +473,12 @@ const SC=[SC0,paid];
 // the Customers page: the owner, or staff the owner gave Customers access (can_customers). Removing, importing and exporting stay owner-only
 const SCC=[SC0,h(async(req,res,next)=>{if(req.staff&&!(await one('select can_customers from shop_staff where id=$1',[req.staff]))?.can_customers)throw err(403,'Ask the shop owner for access to Customers.');next()}),paid];
 const BASE=req=>process.env.BASE_URL||`${req.protocol}://${req.get('host')}`;
-/* prices: one EUR list (admin → Plan prices), shown in the visitor's currency, before tax.
-   ponytail: rates from open.er-api.com once a day per server instance; EUR if they can't be fetched. Paddle checkout must charge the same rounded amounts */
-let priceCache,rates={t:0,r:{EUR:1}};
-const prices=async()=>{if(!priceCache||Date.now()-priceCache.t>3e5)priceCache={t:Date.now(),rows:await q("select plan,monthly from plan_prices where currency='EUR' order by monthly")};return priceCache.rows};
+/* prices: one USD list (admin → Plan prices), tax included, shown in the visitor's currency. With Paddle on, the exact local amounts from paddle-prices.json are shown.
+   ponytail: rates from open.er-api.com once a day per server instance; USD if they can't be fetched. Paddle checkout must charge the same rounded amounts */
+let priceCache,rates={t:0,r:{USD:1}};
+const prices=async()=>{if(!priceCache||Date.now()-priceCache.t>3e5)priceCache={t:Date.now(),rows:await q("select plan,monthly from plan_prices where currency='USD' order by monthly")};return priceCache.rows};
 const getRates=async()=>{if(Date.now()-rates.t>864e5){rates.t=Date.now()-864e5+6e5; // on failure, try again in 10 minutes
-  const j=await fetch('https://open.er-api.com/v6/latest/EUR',{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>null);if(j?.result==='success')rates={t:Date.now(),r:j.rates}}return rates.r};
+  const j=await fetch('https://open.er-api.com/v6/latest/USD',{signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>null);if(j?.result==='success')rates={t:Date.now(),r:j.rates}}return rates.r};
 const CUR_OF=Object.fromEntries(COUNTRIES.map(c=>[c.cc,c.cur]));
 /* ---- Paddle billing. Off until PADDLE_API_KEY + PADDLE_CLIENT_TOKEN are set and paddle-prices.json has prices for PADDLE_ENV.
    In sandbox only the shops in PADDLE_TEST_SHOPS (shop emails, comma separated) see the checkout, so real shops can't pay with test cards.
@@ -518,8 +518,8 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   const sig=Object.fromEntries(String(req.get('paddle-signature')||'').split(';').map(x=>x.split('='))),mac=crypto.createHmac('sha256',sec).update(sig.ts+':'+req.raw).digest('hex');
   if(!sig.h1||sig.h1.length!==mac.length||!crypto.timingSafeEqual(Buffer.from(sig.h1),Buffer.from(mac))||Math.abs(Date.now()/1e3-sig.ts)>300)throw err(401,'Bad signature');
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
-app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'EUR';
-  res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,eur:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='EUR'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
+app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
+  res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
 const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
