@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><link rel="preload" href="/fonts/synonym-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin><title>Stampwise</title><meta name="theme-color" content="#E4572E"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261218c"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/ledger.css?v=20261218b"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"></head>
 <body><div id="app"></div><nav class="nav hide" id="nav"></nav>
 <script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261218b"></script><script src="/cards.js?v=20261218b"></script>
 <script>
@@ -9,7 +9,7 @@ const slug=(location.pathname.match(/^\/s\/([^/]+)/)||[])[1],app=$('#app');
 {const r=new URLSearchParams(location.search).get('r');if(slug&&r&&/^[0-9a-z]{1,7}-[\w-]{8}$/.test(r))store.set('ref',{slug,r})}
 const refFor=s=>{const x=store.get('ref');return x&&x.slug===s?x.r:null};
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
-const TABS=[['home','Home','home'],['rewards','Rewards','gift'],['profile','Profile','user']];
+const TABS=[['home','Cards','card'],['rewards','Rewards','gift'],['profile','Profile','user']];
 const MSG={joined:'You joined the card. Show your QR at the counter when you pay.',member:'You already have this card. Show your QR at the counter when you pay.',pending:'Stamp requested. Waiting for the shop to approve.',already_today:'You already collected a stamp here today. Come back tomorrow.',approved:'Stamp added.',
   paused:'This shop has paused its loyalty program for now. Try again later.',cooldown:'The shop declined your last request. You can ask again in a few minutes.',
   full:'Your card is full. Redeem your reward to start a new card.',hour_limit:'You have already asked twice this hour. Please try again later.',day_limit:'You have reached today\'s limit of stamp requests. Try again tomorrow.'};
@@ -80,7 +80,6 @@ const full=c=>c.stamps>=c.card_size&&c.claims.length>0;
 const stampBtn=c=>full(c)?`<button class="btn big red full" onclick="redeemSheet(${c.shop_id})">${ic('gift',22)}Redeem reward</button>`:c.paused?`<button class="btn big line full" disabled>${ic('player-pause',22)}Program paused</button>`:`<button class="btn big ${c.pending?'line':'red'} full" ${c.pending?'disabled':''} onclick="reqStamp(${c.shop_id},this)">${c.pending?ic('hourglass',22)+'Waiting for approval':ic('check',22)+'Request stamp'}</button>`;
 
 // the customer's own QR: when they can't scan (no camera, in a hurry), the staff scans this to give the stamp
-const myQrBtn=()=>me.qr?`<button class="btn line full" style="margin-top:10px" onclick="myQr()">${ic('qrcode',22)}Show my QR to the staff</button>`:'';
 async function myQr(){sheet(`<span class="lbl">My QR</span><h2 style="margin:4px 0 6px">Show this to the staff</h2><p class="mu sm" style="margin-bottom:14px">They scan it to give you a stamp. It works at every shop.</p><div id="myqr" style="display:flex;justify-content:center;padding:12px;background:#fff;border-radius:12px"><span class="spin"></span></div><p class="sm mu" style="text-align:center;margin-top:10px">${esc(me.name)}</p>`);
   try{$('#myqr').innerHTML=await qrSvg(me.qr,260)}catch(e){$('#myqr').textContent=e.message}}
 /* ---------- screens ---------- */
@@ -97,7 +96,7 @@ function typeVal(c){const b=c.balance||0,g=c.card_cfg||{},today=new Date().toISO
     default:return{value:''}}}
 const typeCard=c=>{const v=typeVal(c);return swCard({type:c.card_type,shop:c.name,color:c.card_head_color||'#122D40',name:me.name,logo:logoUrl(c),value:v.value,k:v.k,kv:v.kv,meter:v.meter,foot:v.foot})};
 function typeView(c){const v=typeVal(c);
-  return `${backBar('Cards',c.name)}<main class="wrap"><div class="split"><div class="col">${typeCard(c)}${myQrBtn()}${walletBtn(c)}</div>
+  return `${backBar('Cards',c.name)}<main class="wrap"><div class="split"><div class="col">${typeCard(c)}${walletBtn(c)}</div>
   <div class="col"><section class="sect"><div class="hd">${esc(CARD_TYPES[c.card_type]?.t||'Card')}</div><p style="font-size:17px">${esc(v.line||'')}</p>
     ${c.card_type==='points'&&(c.card_cfg?.rewards||[]).length?`<div style="margin-top:12px">${c.card_cfg.rewards.map(w=>`<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><b>${esc(w.title)}</b><span class="tag ${c.balance>=w.cost?'red':''}">${w.cost} pts</span></div>`).join('')}</div>`:''}
     ${c.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(c.name)} has paused its loyalty program for now.</div></div>`:''}</section>
@@ -112,10 +111,11 @@ async function custPush(quiet){if(!canPush())return quiet||toast("This browser c
   try{const reg=await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;
     const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(me.vapid)});
     await api("/api/me/push","POST",sub.toJSON());store.set("cpush",1);me.marketing_ok=true;if(!quiet){toast("Notifications on");route()}}catch(e){if(!quiet)toast("Could not turn on notifications")}}
-const pushAsk=()=>data.cards.length&&canPush()&&!pushOn()&&!store.get("pushno")&&Notification.permission!=="denied"?`<div class="note">${ic("bell",22)}<div style="flex:1"><b>Get offers from your shops</b><div class="sm" style="font-weight:500">A few messages a month at most. Turn off any time.</div>
+const pushAsk=()=>data.cards.length&&canPush()&&!pushOn()&&!store.get("pushno")&&Notification.permission!=="denied"?`<div class="note plain">${ic("bell",22)}<div style="flex:1"><b>Get offers from your shops</b><div class="sm" style="font-weight:500">A few messages a month at most. Turn off any time.</div>
   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" onclick="custPush()">Turn on</button><button class="btn line sm" onclick="store.set('pushno',1);route()">Not now</button></div></div></div>`:"";
 /* Google Wallet: shown only when the server has it switched on */
-const walletBtn=c=>me.wallet?`<button class="btn line full wbtn" style="margin-top:10px" onclick="toWallet(${c.shop_id},this)">${ic('wallet',22)}Add to Google Wallet</button>`:'';
+/* Wallet row: always two equal slots (Google, Apple) so switching Apple on later moves nothing on the page */
+const walletBtn=c=>`<div class="wal">${me.wallet?`<button class="wb" onclick="toWallet(${c.shop_id},this)">${ic('wallet',22)}<span>Add to<br>Google Wallet</span></button>`:`<button class="wb" disabled>${ic('wallet',22)}<span>Google Wallet<small>Coming soon</small></span></button>`}<button class="wb" disabled>${ic('wallet',22)}<span>Apple Wallet<small>Coming soon</small></span></button></div>`;
 async function toWallet(id,b){b.disabled=true;try{location.href=(await api(`/api/cards/${id}/wallet`)).url}catch(e){toast(e.message);b.disabled=false}}
 function home(){
   const n=note;note=null;
@@ -123,7 +123,7 @@ function home(){
     ${n?`<div class="note ${n.status==='approved'?'ok':''}">${ic('info-circle',22)}<div>${esc(MSG[n.status]||n.error||'')}${n.shop_id?` <a href="#card/${n.shop_id}" style="text-decoration:underline;font-weight:700">Open card</a>`:''}</div></div>`:''}
   <div class="stats"><div><span class="num">${data.claims.length}</span><span class="lbl">Rewards ready</span></div><div><span class="num">${data.cards.length}</span><span class="lbl">Shops</span></div><div><span class="num">${data.visits}</span><span class="lbl">Visits</span></div></div></section>
   ${data.claims.length?`<a class="note ok" href="#rewards" style="text-decoration:none;align-items:center">${ic('gift',24)}<div style="flex:1"><b>${data.claims.length} reward${data.claims.length>1?'s':''} ready to use</b><div class="sm" style="font-weight:500">Show the code to the staff</div></div>${ic('chevron-right',22)}</a>`:''}
-  ${pushAsk()}<div class="row" style="margin:26px 2px 0"><h2>Your cards</h2><div style="display:flex;gap:8px">${me.qr?`<button class="btn line sm" onclick="myQr()">${ic('qrcode',20)}My QR</button>`:''}<button class="btn sm" onclick="addShop()">${ic('plus',20)}Add shop</button></div></div>
+  ${pushAsk()}<div class="row" style="margin:26px 2px 0"><h2>Your cards</h2><button class="btn line sm" onclick="addShop()">${ic('plus',20)}Add shop</button></div>
   ${data.cards.length?data.cards.map(c=>{if(other(c))return `<a class="blk tcard" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card">${typeCard(c)}<span class="sm mu">${esc(typeVal(c).line||'')}</span></a>`;const r=nextReward(c);return `<a class="blk" href="#card/${c.shop_id}" aria-label="Open ${esc(c.name)} card" style="text-decoration:none;color:inherit"><article class="pcard mini" style="border:0;box-shadow:none;border-radius:0;${ink(c)}${bodyLook(c)}"><div class="pcard-head${headLook(c).cls}" style="${headLook(c).style}"><div class="minihead"><div class="logohead">${c.logo_ver?`<img class="logo" alt="" loading="lazy" src="${logoUrl(c)}">`:''}<h2>${esc(c.name)}</h2></div><span class="n">${c.stamps}/${c.card_size}</span></div>${tierBadge(c)}</div>
     <div class="pcard-body">${slots(c,null)}<div class="row" style="margin-top:12px"><span class="sm mu">${r?esc(r.title)+' at '+r.stamps_required+' stamps':'Collect stamps'}</span>${c.paused?'<span class="tag">Paused</span>':full(c)?'<span class="tag red">Redeem reward</span>':c.pending?'<span class="tag amb">Waiting</span>':c.claims.length?'<span class="tag red">Reward ready</span>':r&&r.stamps_required>c.stamps?`<span class="pill ${r.stamps_required-c.stamps<=2?'go':''}">${r.stamps_required-c.stamps} to go</span>`:ic('chevron-right',20)}</div></div></article></a>`}).join(''):
   `<div class="empty">${ic('ticket',40)}<b>No cards yet</b>Scan a shop's QR code after your purchase, or add a shop with its code.<br><br><button class="btn" onclick="addShop()">Add your first shop</button></div>`}</main>`;
@@ -138,8 +138,8 @@ function cardView(id){
   const c=data.cards.find(x=>x.shop_id==id);if(!c)return `${backBar('Cards')}<div class="empty"><b>Card not found</b><a class="btn" href="#home">Back to cards</a></div>`;
   if(other(c))return typeView(c);
   const r=nextReward(c),pct=r?Math.min(100,Math.round(c.stamps/r.stamps_required*100)):0;
-  return `${backBar('Cards',c.name)}<main class="wrap"><div class="split">
-  <div class="col">${pcard(c)}<div style="margin-top:14px">${stampBtn(c)}</div>${myQrBtn()}${walletBtn(c)}
+  return `${backBar('Cards',c.name)}<main class="wrap has-dock"><div class="split">
+  <div class="col">${pcard(c)}${walletBtn(c)}<div class="cdock" style="margin-top:14px">${stampBtn(c)}</div>
   ${c.expires?`<p class="sm mu" style="margin:10px 2px 0">${ic('clock',16)} Your stamps expire on <b>${fmtDate(c.expires)}</b> if you don't visit before then.</p>`:''}${full(c)?`<div class="note ok">${ic('gift',22)}<div>Your card is full. Show your reward to the staff. A new card starts once they redeem it.</div></div>`:c.paused?`<div class="note">${ic('player-pause',22)}<div>${esc(c.name)} has paused its loyalty program. Your stamps and rewards are safe.</div></div>`:c.pending?`<div class="note">${ic('hourglass',22)}<div>Your request is with the shop. This card updates by itself once it is approved.</div></div>`:''}</div>
   <div class="col"><section class="sect">
     ${r?`${rewardHero(r,c.stamps>=r.stamps_required?'Unlocked':'Next reward')}
