@@ -45,7 +45,7 @@ input,select,textarea{border-width:1px;border-radius:10px}
 
 /* phone bottom bar: raised square QR button in the middle */
 .nav{background:var(--bg)}
-.nav a{border-top:0;font-size:12px;min-height:58px}
+.nav a,.nav .tabb{border-top:0;font-size:12px;min-height:58px}
 .nav a.on{color:var(--ink);border-top-color:transparent}
 .nav .qrb{width:60px;height:60px;border-radius:18px;margin:-22px 6px 0;border:0;outline:4px solid var(--bg);box-shadow:none;background:var(--acc);color:var(--on-acc)}
 
@@ -251,3 +251,12 @@ html[data-theme=dark] .sbar .lg .lg-l{display:none}html[data-theme=dark] .sbar .
 .vf.off::before{display:none}
 /* the card fills its column, lined up with the buttons under it */
 .split .col>.wc{max-width:none}
+/* Design rules (see LAPTOP-UNIVERSAL design-anti-defaults):
+   1) buttons we want pressed are fully rounded; buttons for big deletes are sharp and red.
+   2) an overlay is lighter than what is behind it: the page dims, the sheet is the lightest layer (closest to the light) */
+.btn{border-radius:999px}
+.btn.del{border-radius:4px}.btn.del:not(.line){background:#C2342B;color:#fff}.btn.del:not(.line):hover{background:#A82A22}
+.btn.del:disabled{opacity:.5;cursor:not-allowed}
+.quiet{background:none;border:0;padding:8px 10px;color:var(--mu);font:500 13px var(--font,inherit);opacity:.8;cursor:pointer;border-radius:8px}.quiet:hover{opacity:1;background:var(--sunk)}
+[data-theme=dark] .bg{background:rgba(0,0,0,.62)}
+[data-theme=dark] .sheet{background:#1B2028}

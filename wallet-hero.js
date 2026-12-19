@@ -6,7 +6,7 @@ const {ic,glyph,STAMP_NAMES}=require('./public/icons.js');
 const W=1032,H=336;
 const ink=h=>{const n=parseInt(h,16);return(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))>150?'#14140F':'#FFFDF6'};
 function heroSvg(bg,stamps,size,spots=[],icon='star'){
-  const B='#'+bg,F=ink(bg),cols=Math.min(size,10),rows=Math.ceil(size/cols),cell=Math.min((W-64)/cols,(H-48)/rows),g=cell*.16,d=cell-g,R=d/2;
+  const B='#'+bg,F=ink(bg),cols=size<=15?Math.min(size,5):7,rows=Math.ceil(size/cols),cell=Math.min((W-64)/cols,(H-48)/rows),g=cell*.16,d=cell-g,R=d/2;
   const x0=(W-cols*cell+g)/2,y0=(H-rows*cell+g)/2,mark=STAMP_NAMES.includes(icon)?icon:'star';
   let out='';
   for(let i=0;i<size;i++){const cx=x0+(i%cols)*cell+R,cy=y0+Math.floor(i/cols)*cell+R,on=i<stamps,gift=spots.includes(i+1);

@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><title>Stampwise · Shop</title><meta name="theme-color" content="#0D1117">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/dash.css?v=20261219f"></head>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/dash.css?v=20261219g"></head>
 <body><div id="app"></div>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261219e"></script><script src="/cards.js?v=20261219e"></script><script src="/plans.js?v=20261219c"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261219g"></script><script src="/cards.js?v=20261219g"></script><script src="/plans.js?v=20261219c"></script>
 <script>
 /* The shop dashboard, Design D (public/preview/dash/d.html is the approved look). One page: sidebar on laptops, bottom bar on phones.
    Pages are keys of V; go(k) opens one. All data comes from sync() and lives in D. */
@@ -88,21 +88,27 @@ const claimsByCust=()=>{const m=new Map();for(const l of D.claims.values())if(l.
 function saveCache(){const keep=Date.now()-120*864e5; // forget old finished rewards
   for(const[k,l]of D.claims)if(l.status!=='earned'&&new Date(l.redeemed_at)<keep)D.claims.delete(k);
   store.set(CACHE,{id:D.me.id,me:D.me,rewards:D.rewards,tiers:D.tiers,cust:[...D.cust.values()],claims:[...D.claims.values()],c:D.c,l:D.l})}
-async function sync(full){
+// one sync at a time: a push, the 5 s timer and coming back to the tab used to run 2-3 at once (and beep 2-3 times)
+let syncP=null;
+const sync=full=>syncP||(syncP=sync1(full).finally(()=>syncP=null));
+async function sync1(full){
   let changed=false,more=true,page=false;
   while(more){
     const r=await api(`/api/shop/sync?c=${encodeURIComponent(D?.c||'')}&l=${encodeURIComponent(D?.l||'')}${full||!D?'&full=1':''}${page?'&p=1':''}`);page=true;
     if(!D||(r.me&&r.me.id!==D.me.id))D={cust:new Map(),claims:new Map(),pending:[]};
     if(r.me){D.me=r.me;D.rewards=r.rewards;D.tiers=r.tiers||[];changed=true}
-    const newP=r.pending.filter(p=>!D.pending.some(o=>o.id===p.id));if(D.c!==undefined&&newP.length)alertNew(newP[newP.length-1]);
+    const newP=r.pending.filter(p=>!D.pending.some(o=>o.id===p.id));if(D.c!==undefined)alertNew(newP);
     const pend=r.pending.filter(p=>!undoing.has(p.id));if(JSON.stringify(pend)!==JSON.stringify(D.pending)){D.pending=pend;changed=true}
     r.cards.forEach(c=>D.cust.set(c.id,c));r.claims.forEach(l=>l.status==='void'?D.claims.delete(l.id):D.claims.set(l.id,l));if(r.cards.length||r.claims.length)changed=true;
     D.c=r.c;D.l=r.l;more=r.more;full=false;
   }
   if(changed)saveCache();return changed;
 }
-function alertNew(p){
-  try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.18)}catch{}
+/* one beep per new customer request, only once per request and only for requests made in the last 2 minutes
+   (opening the dashboard with old requests waiting stays quiet) */
+const beeped=new Set();let actx;
+function alertNew(list){const fresh=list.filter(p=>!beeped.has(p.id)&&Date.now()-Date.parse(p.created_at)<12e4);list.forEach(p=>beeped.add(p.id));if(!fresh.length)return;const p=fresh[fresh.length-1];
+  try{actx=actx||new AudioContext();if(actx.state==='suspended')actx.resume();const o=actx.createOscillator();o.connect(actx.destination);o.frequency.value=880;o.start();o.stop(actx.currentTime+.18)}catch{}
   if(window.Notification&&Notification.permission==='granted'&&!navigator.serviceWorker?.controller&&document.hidden)new Notification('New stamp request',{body:p.name+' · '+who(p)});
 }
 const refresh=async(force)=>{try{if(await sync(force)||force)paint(force)}catch(e){if(e.status===401)authView()}};
@@ -153,8 +159,9 @@ const navA=(k,l,i,c)=>`<a class="${k===tab?'on':''}" href="#${k}" data-k="${k}" 
 function shell(){const m=D.me,n=D.pending.length,ok=tabsFor(m),rw=[...D.claims.values()].filter(l=>l.status==='earned').length;
   $('#side').innerHTML=LOGO+NAV.map(([g,it])=>{const v=it.filter(([k])=>ok.includes(k));return v.length?`<div class="grp">${g}</div>`+v.map(([k,l,i])=>navA(k,l,i,k==='approvals'?n:0)).join(''):''}).join('')
     +`<span class="sp"></span><a href="#help" onclick="help();return false">${ic('help',20)}Help</a>`
-    +(m.staff?`<a class="shop" href="#" onclick="signOutAsk();return false"><span class="av">${ini(m.staff.name)}</span><div><b>${esc(m.staff.name)}</b><small>Staff · ${esc(m.name)}</small></div></a>`
-      :`<a class="shop" href="#settings" onclick="go('${m.locked?'plan':'settings'}');return false">${shopMark(m)}<div><b>${esc(m.name)}</b>${m.email?`<small class="em">${esc(m.email)}</small>`:''}<small>${esc(plainPlan(m))}</small></div></a>`);
+    +'<div class="sfoot">'+(m.staff?`<a class="shop" href="#" onclick="signOutAsk();return false"><span class="av">${ini(m.staff.name)}</span><div><b>${esc(m.staff.name)}</b><small>Staff · ${esc(m.name)}</small></div></a>`
+      :`<a class="shop" href="#settings" onclick="go('${m.locked?'plan':'settings'}');return false">${shopMark(m)}<div><b>${esc(m.name)}</b>${m.email?`<small class="em">${esc(m.email)}</small>`:''}<small>${esc(plainPlan(m))}</small></div></a>`)
+    +`<a class="out" href="#" onclick="signOutAsk();return false">${ic('logout',20)}Log out</a></div>`;
   $('#mtop').innerHTML=`${shopMark(m)}<b>${esc(m.name)}</b>${ok.includes('customers')?`<a href="#customers" onclick="go('customers');setTimeout(()=>$('#cq')?.focus(),50);return false" aria-label="Find a customer">${ic('search',22)}</a>`:''}`;
   $('.top .find').hidden=!ok.includes('customers'); // staff without the list and locked shops can't search
   const T=m.locked?(m.staff?[['more','More','menu']]:[['plan','Plan','verified'],['settings','Settings','settings'],['more','More','menu']]):m.staff?[...(ok.includes('customers')?[['customers','Customers','users']]:[]),['fab'],['rw','Rewards','gift'],['more','More','menu']]:[['overview','Home','home'],['customers','Customers','users'],['fab'],['notify','Messages','campaign'],['more','More','menu']];
@@ -202,7 +209,7 @@ function cval(c){const t=D.me.card_type,b=c.balance||0,on=c.valid_until&&c.valid
 const sampleCard=(m,rs,o={})=>({shop_id:m.id,name:m.name,card_size:m.card_size,stamp_icon:m.stamp_icon,stamp_color:m.stamp_color,card_head_color:m.card_head_color,card_body_ver:m.card_body_ver,stamp_img_ver:m.stamp_img_ver,logo_ver:m.logo_ver,
   rewards:rs,stamps:rs[0]?rs[0].stamps_required:0,claims:rs[0]?[{reward_id:rs[0].id}]:[],redeemed:[],pending:false,tier:null,...o});
 function ccard(c){const m=D.me;
-  if(isStamp()){const t=tierOf(c.spend||0);return stampCard(sampleCard(m,visibleFor(c.spend||0),{stamps:Math.min(c.stamps||0,m.card_size),claims:[],tier:t&&{badge:t.badge,rank:D.tiers.indexOf(t)+1}}),c.name,'void')}
+  if(isStamp()){const t=tierOf(c.spend||0);return stampCard(sampleCard(m,visibleFor(c.spend||0),{stamps:Math.min(c.stamps||0,m.card_size),claims:earned().filter(l=>l.customer_id===c.id),tier:t&&{badge:t.badge,rank:D.tiers.indexOf(t)+1}}),c.name,'void')}
   const g=m.card_cfg||{};return swCard({type:m.card_type,shop:m.name,color:m.card_head_color||'#122D40',name:c.name,value:cval(c),logo:m.logo_ver?`/api/logo/${m.id}?v=${m.logo_ver}`:'',foot:m.card_type==='coupon'?g.offer||'':m.card_type==='membership'?(g.months||1)+' mo':''})}
 
 /* ---------- Home: setup steps, today's numbers against the same day last week, who is waiting, rewards to give, recent ---------- */
@@ -245,32 +252,33 @@ async function loadDays(){const a=istDay(13),b=istDay();
   const now=[...document.querySelectorAll('#ovnums b.num')],vals=now.map(b=>b.textContent);now.forEach((b,i)=>roll(b,kpiPrev[i],vals[i]));kpiPrev=vals}
 let kpiPrev=[];
 
-/* ---------- Counter: Requests | Camera | Rewards. Tap a tab or swipe (phones). Every action can be undone for 3 seconds ---------- */
+/* ---------- Counter: Requests | Camera | Rewards | Shop QR (staff turn the screen to a customer who wants to join or ask). Tap a tab or swipe (phones). Every action can be undone for 3 seconds ---------- */
 let KTAB=+(store.get('ktab')||0),QS=null,KF=null,camOff=null;
 const undoing=new Map(),billDraft=new Map(),redeeming=new Set();
 function approvals(){const n=D.pending.length,rw=earned().length;
   if(D.me.paused)return head('Counter','')+`<div class="empty" style="border:1px solid var(--line);border-radius:12px">${D.me.card_removed_at?`<b>No card right now</b>The shop removed its card. ${D.me.staff?'Ask the owner to add one.':`<p style="margin-top:12px"><button class="btn" onclick="go('cards')">${ic('plus',18)}Add a card</button></p>`}`:`<b>Program paused</b>Resume it to give stamps and receive stamp requests again.${D.me.staff?'':`<p style="margin-top:12px"><button class="btn" onclick="setPaused(false)">${ic('player-play',18)}Resume program</button></p>`}`}</div>`;
   return head('Counter',isStamp()?'Approve their scans, or scan their card with the camera. Every action can be undone for 3 seconds.':'Scan their card or find them by phone number, then use the buttons for their card.')+
-  `<div class="tabs" role="tablist" id="ktabs">${[['Requests',`<span class="cnt">${n}</span>`,''],['Camera','',ic('scan',18)],['Rewards',`<span class="cnt k">${rw}</span>`,'']].map(([l,c,i],j)=>`<button role="tab" data-i="${j}" aria-selected="${j===KTAB}" class="${j===KTAB?'on':''}" onclick="kgo(${j})">${i}${l}${(j===0&&n)||(j===2&&rw)?c:''}</button>`).join('')}</div>
+  `<div class="tabs" role="tablist" id="ktabs">${[['Requests',`<span class="cnt">${n}</span>`,''],['Camera','',ic('scan',18)],['Rewards',`<span class="cnt k">${rw}</span>`,''],['Shop QR','',ic('qrcode',18)]].map(([l,c,i],j)=>`<button role="tab" data-i="${j}" aria-selected="${j===KTAB}" class="${j===KTAB?'on':''}" onclick="kgo(${j})">${i}${l}${(j===0&&n)||(j===2&&rw)?c:''}</button>`).join('')}</div>
   <div class="panes" id="panes"><div class="pane" id="kp0">${kReq()}</div>
    <div class="pane"><div class="cam"><div><div class="vf" id="vf"><span>Point at the QR on their phone</span><button class="btn" id="camgo" onclick="camStart()">${ic('scan',18)}Start camera</button></div>
      <div class="alt">No phone? <button class="btn sm ln" onclick="byPhone()">${ic('phone',18)}Find by phone number</button></div>
      <div class="billrow" id="phrow" style="margin-top:10px"><input class="in2" id="phin" type="tel" inputmode="tel" autocomplete="off" placeholder="Their mobile number" aria-label="Their mobile number" onkeydown="if(event.key==='Enter')findPh()"><button class="btn" onclick="findPh()" data-busy="Finding…">Find</button></div>
      <div class="billrow" id="nmrow" style="margin-top:10px"><input class="in2" id="nmin" maxlength="60" autocomplete="off" placeholder="New customer: their name" aria-label="New customer's name" onkeydown="if(event.key==='Enter')newCust()"><button class="btn" onclick="newCust()" data-busy="Saving…">${isStamp()?'Create card + stamp':'Create card'}</button></div></div>
     <div class="found wait" id="found" aria-live="polite"></div></div></div>
-   <div class="pane" id="kp2">${kRw()}</div></div>`}
+   <div class="pane" id="kp2">${kRw()}</div>
+   <div class="pane"><div class="box" style="display:grid;justify-items:center;gap:10px;max-width:340px;margin:8px auto"><div id="kqr" style="width:240px;max-width:100%"></div><b>Scan to get your stamp card</b><small style="color:var(--mu)">Shop code <b class="num" style="letter-spacing:.12em">${esc(D.me.code||'')}</b></small></div></div></div>`}
 function kReq(){const P=D.pending,N=D.me.card_size;if(!P.find(p=>p.id===QS))QS=P[0]?.id??null;
   if(!P.length)return `<div class="empty" style="border:1px solid var(--line);border-radius:12px"><b>All caught up</b>When a customer taps "Request a stamp" on their phone, it waits here and rings.${D.cust.size?'':' Print your poster to get started.'}</div>`;
   return `<div class="split"><div class="qq">${P.map(p=>`<div class="${p.id===QS?'sel':''}" data-row="r${p.id}" onclick="QS=${p.id};kPaint()" style="cursor:pointer"><span class="av">${ini(p.name)}</span><p><b>${esc(p.name)}</b><small class="num">${esc(who(p))} · ${ago2(p.created_at)}</small></p>${isStamp()&&p.stamps+1>=nextAt(p)?'<span class="pill">Reward next</span>':isStamp()?`<small class="num">${p.stamps}/${N}</small>`:''}</div>`).join('')}
     ${P.length>1?`<div><button class="btn sm ln" style="width:100%" onclick="approveAll()">${tick(18)}Approve all (${P.length})</button></div>`:''}</div><div class="det" id="det">${kDet(P.find(p=>p.id===QS))}</div></div>
   <div class="rq">${P.map((p,i)=>`<div class="${i?'':'first'}" data-row="r${p.id}"><div class="t"><span class="av">${ini(p.name)}</span><p><b>${esc(p.name)}</b><small class="num">${isStamp()?p.stamps+'/'+N+' · ':''}${ago2(p.created_at)}</small></p>${isStamp()&&p.stamps+1>=nextAt(p)?'<span class="pill">Reward next</span>':''}</div>
-    <div class="billrow on" style="margin-top:10px"><input class="in2" id="billm${p.id}" inputmode="numeric" autocomplete="off" placeholder="Bill, ${esc(sym())} (optional)" aria-label="Bill amount for ${esc(p.name)}, optional" value="${esc(billDraft.get(p.id)||'')}" oninput="billDraft.set(${p.id},this.value)" onkeydown="if(event.key==='Enter')decide(${p.id},'approve')"></div>
+    <div class="billrow on" style="margin-top:10px"><input class="in2" id="billm${p.id}" inputmode="numeric" autocomplete="off" placeholder="Bill, ${esc(sym())} (optional)" aria-label="Bill amount for ${esc(p.name)}, optional" value="${esc(billDraft.get(p.id)||'')}" oninput="billDraft.set(${p.id},this.value)" onkeydown="if(event.key==='Enter')decide(${p.id},'approve')">${D.cust.get(p.customer_id)&&!D.cust.get(p.customer_id).birthday?`<input class="in2" id="bdm${p.id}" type="date" max="${istDay()}" title="Birthday (optional)" aria-label="Birthday, optional" style="max-width:170px">`:''}</div>
     <div class="acts"><button class="btn ln huge" onclick="decide(${p.id},'decline')">Decline</button><button class="btn huge" onclick="decide(${p.id},'approve')">${tick(22)}Approve</button></div></div>`).join('')}
     ${P.length>1?`<button class="btn ln" onclick="approveAll()">${tick(18)}Approve all (${P.length})</button>`:''}</div>`}
 function kDet(p){if(!p)return '';const c=D.cust.get(p.customer_id)||{name:p.name,stamps:p.stamps,visits:p.visits,spend:0},N=D.me.card_size,nx=nextAt(p);
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="min-width:0"><h2>${esc(p.name)}</h2><small style="color:var(--mu)" class="num">${esc(who(p))} · ${p.visits} visit${p.visits===1?'':'s'}</small></div><span class="pill" style="background:var(--sf2);color:var(--ink)">Asked ${ago2(p.created_at)}</span></div>
   ${ccard(c)}${isStamp()?`<p style="color:var(--mu)">Approving adds stamp ${Math.min(p.stamps+1,N)} of ${N}.${p.stamps+1>=nx?' Their reward is then ready.':p.stamps+2>=nx?' One more and the reward is ready.':''}</p>`:''}
-  <div class="billrow on"><input class="in2" id="bill${p.id}" inputmode="numeric" autocomplete="off" placeholder="Bill, ${esc(sym())} (optional)" aria-label="Bill amount, optional" value="${esc(billDraft.get(p.id)||'')}" oninput="billDraft.set(${p.id},this.value)" onkeydown="if(event.key==='Enter')decide(${p.id},'approve')"></div>
+  <div class="billrow on"><input class="in2" id="bill${p.id}" inputmode="numeric" autocomplete="off" placeholder="Bill, ${esc(sym())} (optional)" aria-label="Bill amount, optional" value="${esc(billDraft.get(p.id)||'')}" oninput="billDraft.set(${p.id},this.value)" onkeydown="if(event.key==='Enter')decide(${p.id},'approve')">${D.cust.get(p.customer_id)&&!D.cust.get(p.customer_id).birthday?`<input class="in2" id="bdk${p.id}" type="date" max="${istDay()}" title="Birthday (optional)" aria-label="Birthday, optional" style="max-width:170px">`:''}</div>
   <div class="acts"><button class="btn ln huge" onclick="decide(${p.id},'decline')">Decline</button><button class="btn huge" onclick="decide(${p.id},'approve')">${tick(26)}Approve stamp</button></div>
   <p class="hint">The bill is optional. It adds to their total spend, which sets their level${(D.me.card_cfg||{}).per>0?', and bigger bills earn more stamps':''}. Customers never see amounts.</p>`}
 function kRw(){const all=earned(),q=wq.toLowerCase(),R=all.filter(l=>{const[n,p]=nameOf(l.customer_id);return !q||(n+p+l.code+l.title).toLowerCase().includes(q)}).sort((a,b)=>a.earned_at.localeCompare(b.earned_at));
@@ -284,7 +292,7 @@ function kPaint(){if(!$('#panes'))return;const n=D.pending.length,rw=earned().le
   if(/^bill/.test(fid||'')){const e=$('#'+fid);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}}}
 function kgo(i){KTAB=i;store.set('ktab',i);const p=$('#panes');if(p)p.scrollTo({left:i*p.clientWidth,behavior:RM});ktabs();if(i===1&&!camOff&&!KF)camStart();if(i!==1)camStop()}
 const ktabs=()=>document.querySelectorAll('#ktabs button').forEach((b,j)=>{b.classList.toggle('on',j===KTAB);b.setAttribute('aria-selected',j===KTAB)});
-function kInit(){const p=$('#panes');if(!p)return;p.style.scrollBehavior='auto';p.scrollLeft=KTAB*p.clientWidth;p.style.scrollBehavior='';let t;
+function kInit(){const p=$('#panes');if(!p)return;const q=$('#kqr');if(q)qrSvg(D.me.scan_url+'?scan',480).then(v=>q.innerHTML=v).catch(()=>{});p.style.scrollBehavior='auto';p.scrollLeft=KTAB*p.clientWidth;p.style.scrollBehavior='';let t;
   p.onscroll=()=>{clearTimeout(t);t=setTimeout(()=>{const i=Math.round(p.scrollLeft/p.clientWidth);if(i!==KTAB){KTAB=i;store.set('ktab',i);ktabs();if(i===1&&!camOff&&!KF)camStart();if(i!==1)camStop()}},90)};
   if(KF)kFound();if(KTAB===1&&!KF)camStart()}
 addEventListener('resize',()=>{const p=$('#panes');if(p){p.style.scrollBehavior='auto';p.scrollLeft=KTAB*p.clientWidth;p.style.scrollBehavior=''}});
@@ -304,6 +312,7 @@ function kFound(hit){const f=$('#found');if(!f)return;if(!KF){f.className='found
   f.className='found'+(hit?' hit':'');
   f.innerHTML=`<span class="sec" style="margin:0">${r.q.qr!=null?'Scanned':'Found'} · ${esc(r.customer.name)} · ${r.customer.new?'no card yet':c.visits+' visit'+(c.visits===1?'':'s')}</span>${ccard(c)}
    ${isStamp()?`<div class="billrow" id="fbill"><input class="in2" id="fbin" inputmode="numeric" autocomplete="off" placeholder="Bill amount, ${esc(sym())}" aria-label="Bill amount"><button class="btn" onclick="fBill()" data-busy="Saving…">Save bill only</button></div>
+   ${r.customer.bday?'':`<div class="billrow on"><input class="in2" id="fbd" type="date" max="${istDay()}" aria-label="Birthday, optional" title="Birthday (optional)"><small style="color:var(--mu);align-self:center">Birthday, optional</small></div>`}
    <div class="acts"><button class="btn ln huge" onclick="$('#fbill').classList.toggle('on');$('#fbin').focus()">${ic('receipt',22)}Log bill</button>${w.length&&!r.customer.new?`<button class="btn huge" onclick="redeem(${w[0].id},1)">${ic('gift',22)}Give reward</button>`:`<button class="btn huge" onclick="fStamp()" data-busy="Saving…">${ic('plus',22)}Add stamp</button>`}</div>
    <p class="hint">${w.length&&!r.customer.new?`${esc(w[0].title)} is waiting, so the button gives the reward. After that, the same button adds stamps.`:'Typed a bill? Tap Add stamp and it is saved with the stamp. Save bill only logs it without a stamp.'}</p>`
    :r.customer.new?`<button class="btn huge" onclick="fJoin()" data-busy="Saving…">${ic('plus',22)}Create their card</button>`:kActs(c)}
@@ -318,7 +327,9 @@ async function stampSend(body){const amount=body.amount;body.key=crypto.randomUU
     refresh(true);return r}
   catch(e){toast(e.message);return null}}
 async function fStamp(){const a=$('#fbill').classList.contains('on')?billVal($('#fbin').value):0;if(a==null){toast('Enter the bill as a whole amount, or leave it empty');return $('#fbin').focus()}
-  const r=await stampSend({...KF.q,...(a?{amount:a}:{})});if(r)await find(KF.q)}
+  const bd=$('#fbd')?.value,r=await stampSend({...KF.q,...(a?{amount:a}:{})});if(r?.customer&&bd)await saveBday(r.customer.id,bd);if(r)await find(KF.q)}
+// a birthday typed at the counter; the server keeps it only when the customer has none
+const saveBday=(id,v)=>api(`/api/shop/customers/${id}/birthday`,'POST',{birthday:v}).then(()=>{const c=D.cust.get(id);if(c){c.birthday=v;c.bday_by='shop'}}).catch(e=>toast(e.message));
 async function fBill(){const a=billVal($('#fbin').value);if(!a){toast('Enter the bill as a whole amount');return $('#fbin').focus()}
   try{await api(`/api/shop/customers/${KF.customer.id}/purchases`,'POST',{amount:a});toast(`${cash(a)} saved for ${KF.customer.name}`);$('#fbin').value='';$('#fbill').classList.remove('on');refresh(true)}catch(e){toast(e.message)}}
 async function fJoin(){const r=await stampSend({...KF.q});if(r)await find(KF.q)}
@@ -348,11 +359,12 @@ function redeem(id,fromFound){if(redeeming.has(id))return;const l=D.claims.get(i
 async function decide(id,act){ // optimistic: the row disappears at once
   const amount=act==='approve'?billVal(billDraft.get(id)):0;
   if(amount==null){toast('Enter the bill as a whole amount, or leave it empty');return ($('#bill'+id)||$('#billm'+id))?.focus()}
-  const row=D.pending.find(p=>p.id===id);if(!row)return;D.pending=D.pending.filter(p=>p.id!==id);billDraft.delete(id);paint();
+  const row=D.pending.find(p=>p.id===id);if(!row)return;const bd=act==='approve'&&($('#bdk'+id)?.value||$('#bdm'+id)?.value);D.pending=D.pending.filter(p=>p.id!==id);billDraft.delete(id);paint();
   if(act==='decline'){undoing.set(id,1); // the decline is only sent after the 3 s
     return undoBar(`Declined ${row.name}`,()=>{undoing.delete(id);D.pending.push(row);D.pending.sort((a,b)=>a.id-b.id);paint()},
       ()=>{undoing.delete(id);api(`/api/shop/requests/${id}/decline`,'POST').catch(e=>toast(e.message))},`/api/shop/requests/${id}/decline`)}
   try{const r=await api(`/api/shop/requests/${id}/approve`,'POST',amount?{amount}:undefined),N=D.me.card_size;
+    if(bd)saveBday(row.customer_id,bd);
     undoBar(`Stamp added for ${row.name} · ${Math.min(r.stamps,N)} of ${N}${amount?' · bill '+cash(amount):''}${r.waiting?.length?' · reward ready':''}`,()=>undoStamp(r.request_id||id))}
   catch(e){if(amount)billDraft.set(id,String(amount));toast(e.message)}refresh(true)}
 async function approveAll(){if(!await ask(`Approve all ${D.pending.length} requests?`,'Each customer gets one stamp.','Approve all'))return;
@@ -371,13 +383,18 @@ function customers(){const n=[...D.cust.values()].filter(c=>!c.removed).length;
   `<div class="bar2"><label class="find">${ic('search',18)}<input id="cq" type="search" placeholder="Name or phone number" aria-label="Find a customer" value="${esc(cq)}" oninput="cq=this.value.trim().toLowerCase();cshow=100;list()"></label><div class="seg" id="cseg"></div>${D.me.staff?'':`<button class="btn ln sm hidem" onclick="addCust()">${ic('plus',18)}Add</button><button class="btn ln sm hidem" onclick="csv()">${ic('download',18)}Export</button>`}</div>
   <div class="cw"><div style="min-width:0;overflow-x:auto"><table id="ctab"></table><div class="empty" id="cnone" hidden></div><p id="cmore" style="text-align:center;margin:12px 0"></p></div><aside class="prof" id="prof" aria-live="polite"></aside></div>
   ${D.me.staff?'':`<div class="pa" style="margin-top:12px" id="cmob"><button class="btn ln sm" onclick="addCust()">${ic('plus',18)}Add or import</button><button class="btn ln sm" onclick="csv()">${ic('download',18)}Export</button></div>`}`}
+/* birthdays: age, "today" in the shop's time zone, and a short line the shop reads at a glance */
+const ageOn=(b,day)=>{const[y,m,d]=b.split('-').map(Number),[Y,M,D2]=day.split('-').map(Number);return Y-y-((M<m||M===m&&D2<d)?1:0)};
+const bdToday=c=>!!c.birthday&&c.birthday.slice(5)===istDay().slice(5);
+const bdShort=b=>new Date(b+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const bdLine=c=>!c.birthday?'':bdToday(c)?`Birthday today · Turns ${ageOn(c.birthday,istDay())}`:`${bdShort(c.birthday)} · Age ${ageOn(c.birthday,istDay())}`;
 const meter=c=>{if(!isStamp())return `<small class="num" style="display:inline">${esc(cval(c))}</small>`;const N=D.me.card_size,w=waitMap.get(c.id);
-  return w?`<span class="pill">Reward ready</span>`:`<span class="meter"><span><i style="width:${Math.min(100,c.stamps/N*100)}%"></i></span><small class="num" style="display:inline">${c.stamps}/${N}</small></span>`};
+  return w?`<span class="pill gold">${ic('gift',14)}Reward ready</span>`:`<span class="meter"><span><i style="width:${Math.min(100,c.stamps/N*100)}%"></i></span><small class="num" style="display:inline">${c.stamps}/${N}</small></span>`};
 function list(){if(!$('#ctab'))return;waitMap=claimsByCust();const all=[...D.cust.values()].filter(c=>!c.removed),S=SEGS();
   if(!S.some(([k])=>k===cf))cf='all';
   $('#cseg').innerHTML=S.map(([k,l])=>`<button class="${cf===k?'on':''}" aria-pressed="${cf===k}" onclick="cf='${k}';cshow=100;list()">${l}${k==='all'?'':' · '+all.filter(QF[k]).length}</button>`).join('');
   const r=cview();if(CSEL&&!D.cust.get(CSEL))CSEL=null;if(!CSEL&&innerWidth>899&&r[0])CSEL=r[0].id;
-  $('#ctab').innerHTML=r.length?`<tr><th>Customer</th><th>Card</th><th class="hidem">Visits</th><th class="hidem">Spent</th><th class="hidem">Last visit</th></tr>`+r.slice(0,cshow).map(c=>`<tr class="${c.id===CSEL?'sel':''}" onclick="csel(${c.id})" onkeydown="if(event.key==='Enter')csel(${c.id})" tabindex="0" style="cursor:pointer"><td><b>${esc(c.name)}</b><small class="num">${esc(who(c))}</small></td><td>${meter(c)}</td><td class="hidem num">${c.visits}</td><td class="hidem num">${cash(c.spend||0)}</td><td class="hidem">${c.last_visit?ago2(c.last_visit):'Not yet'}</td></tr>`).join(''):'';
+  $('#ctab').innerHTML=r.length?`<tr><th>Customer</th><th>Card</th><th class="hidem">Visits</th><th class="hidem">Spent</th><th class="hidem">Last visit</th></tr>`+r.slice(0,cshow).map(c=>`<tr class="${c.id===CSEL?'sel':''}${bdToday(c)?' bday':waitMap.get(c.id)?' rwr':''}" onclick="csel(${c.id})" onkeydown="if(event.key==='Enter')csel(${c.id})" tabindex="0" style="cursor:pointer"><td><b>${esc(c.name)}</b>${bdToday(c)?`<small class="bdt">${ic('cake',14)}${esc(bdLine(c))}</small>`:''}<small class="num">${esc(who(c))}</small></td><td>${meter(c)}</td><td class="hidem num">${c.visits}</td><td class="hidem num">${cash(c.spend||0)}</td><td class="hidem">${c.last_visit?ago2(c.last_visit):'Not yet'}</td></tr>`).join(''):'';
   $('#cnone').hidden=!!r.length;$('#cnone').innerHTML=all.length?'<b>Nobody matches</b>Try another name, or clear the filter.':'<b>No customers yet</b>Print your poster or share your link. Everyone who joins shows here.';
   $('#cmore').innerHTML=r.length>cshow?`<button class="btn ln" onclick="cshow+=200;list()">Show more (${r.length-cshow} left)</button>`:'';
   prof()}
@@ -393,11 +410,12 @@ function prof(){const el=$('#prof');if(!el)return;const c=CSEL&&D.cust.get(CSEL)
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><h2>${esc(c.name)}</h2><small style="color:var(--mu)" class="num">${esc(who(c))}${c.email&&c.phone?' · '+esc(c.email):''} · since ${fmtDate(c.joined)}</small></div>${t?tierBadge({tier:t}):''}</div>
   ${ccard(c)}
   <div class="kv"><div><small>Visits</small><b class="num">${c.visits}</b></div><div><small>Spent</small><b class="num">${cash(c.spend||0)}</b></div><div><small>Rewards</small><b class="num">${c.earned||0} earned · ${c.redeemed||0} used</b></div><div><small>Level</small><b>${t?esc(bname(t)):'Regular'}</b>${nx?`<small>${cash(nx.min_spend-(c.spend||0))} to ${esc(bname(nx))}</small>`:''}</div>
-    ${c.birthday||c.offers?`<div style="grid-column:1/-1"><small>About them</small><b>${[c.birthday&&'Birthday '+new Date(c.birthday+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'long'}),c.offers&&'Wants your offers'].filter(Boolean).join(' · ')}</b></div>`:''}</div>
-  ${isStamp()||!c.phone?`<div class="pa">${main}<button class="btn sm ln" onclick="$('#pbill').classList.toggle('on');$('#lp${c.id}').focus()">${ic('receipt',18)}Log bill</button>${c.phone?`<button class="btn sm ln" onclick="wa(${c.id})">${ic('sms',18)}Message</button>`:c.email?`<a class="btn sm ln" href="mailto:${esc(c.email)}">${ic('mail',18)}Email</a>`:''}
+    <div style="grid-column:1/-1"${bdToday(c)?' class="bdbox"':''}><small>Birthday</small>${c.birthday?`<b>${esc(bdLine(c))}</b>${c.bday_changed?`<small>Changed on ${fmtDay(String(c.bday_changed).slice(0,10))}${c.bday_prev?` (was ${esc(bdShort(c.bday_prev))})`:''}</small>`:c.bday_by==='shop'?'<small>Added by your shop</small>':''}`
+      :`<div class="note2" style="margin-top:4px"><input class="in2" id="bd${c.id}" type="date" aria-label="Birthday" max="${istDay()}"><button class="btn ln" onclick="setBday(${c.id},$('#bd${c.id}').value)" data-busy="Saving…">Add birthday</button></div>`}</div></div>
+  ${isStamp()||!c.phone?`<div class="pa">${main}<button class="btn sm ln" onclick="$('#pbill').classList.toggle('on');$('#lp${c.id}').focus()">${ic('receipt',18)}Log bill</button>${c.phone?`<button class="btn sm ln" onclick="wa(${c.id})">${ic('brand-whatsapp',18)}WhatsApp</button>`:c.email?`<a class="btn sm ln" href="mailto:${esc(c.email)}">${ic('mail',18)}Email</a>`:''}
     <div class="billrow wide" id="pbill"><input class="in2" id="lp${c.id}" inputmode="numeric" autocomplete="off" placeholder="Bill amount, ${esc(sym())}" aria-label="Bill amount" onkeydown="if(event.key==='Enter')logBuy(${c.id})"><button class="btn" onclick="logBuy(${c.id})" data-busy="Saving…">Save</button></div>
     ${isStamp()&&!m.staff&&c.stamps>0?`<button class="btn sm q wide" onclick="remStamp(${c.id})">Remove a stamp</button>`:''}</div>`
-   :`${kActs(c)}<div class="pa"><button class="btn sm ln" onclick="wa(${c.id})">${ic('sms',18)}Message</button><button class="btn sm ln" onclick="$('#pbill').classList.toggle('on');$('#lp${c.id}').focus()">${ic('receipt',18)}Log bill</button><div class="billrow wide" id="pbill"><input class="in2" id="lp${c.id}" inputmode="numeric" autocomplete="off" placeholder="Bill amount, ${esc(sym())}" aria-label="Bill amount" onkeydown="if(event.key==='Enter')logBuy(${c.id})"><button class="btn" onclick="logBuy(${c.id})" data-busy="Saving…">Save</button></div></div>`}
+   :`${kActs(c)}<div class="pa"><button class="btn sm ln" onclick="wa(${c.id})">${ic('brand-whatsapp',18)}WhatsApp</button><button class="btn sm ln" onclick="$('#pbill').classList.toggle('on');$('#lp${c.id}').focus()">${ic('receipt',18)}Log bill</button><div class="billrow wide" id="pbill"><input class="in2" id="lp${c.id}" inputmode="numeric" autocomplete="off" placeholder="Bill amount, ${esc(sym())}" aria-label="Bill amount" onkeydown="if(event.key==='Enter')logBuy(${c.id})"><button class="btn" onclick="logBuy(${c.id})" data-busy="Saving…">Save</button></div></div>`}
   <div><span class="lb">Bills</span><div id="p${c.id}" class="sm"></div></div>
   <div><label class="lb" for="nt${c.id}">Note (only you see this)</label><div class="note2"><input class="in2" id="nt${c.id}" maxlength="500" placeholder="For example: likes oat milk" value="${esc(c.note||'')}" onkeydown="if(event.key==='Enter')saveNote(${c.id})"><button class="btn ln" onclick="saveNote(${c.id})" data-busy="Saving…">Save</button></div></div>
   ${isStamp()?`<div><span class="lb">Stamps</span><div class="list" id="h${c.id}"><div style="min-height:44px"><p class="sm mu">Loading…</p></div></div></div>`:''}
@@ -428,11 +446,13 @@ async function delBuy(cid,pid,a){if(!await ask(`Delete the ${cash(a)} bill?`,'Th
 function csv(){const q=s=>'"'+String(s??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"',r=cview(); // a leading ' stops Excel running a customer name like =HYPERLINK(...) as a formula
   const t=['Name,Phone,Email,Birthday,Wants offers,Stamps,Balance,Visits,Cards completed,Rewards earned,Total spend,Level,Last visit',...r.map(c=>[q(c.name),q(c.phone||''),q(c.email||''),c.birthday||'',c.offers?'yes':'no',c.stamps,c.balance||0,c.visits,c.cycles,c.earned,c.spend||0,q(tierOf(c.spend||0)?bname(tierOf(c.spend||0)):''),q(c.last_visit?new Date(c.last_visit).toISOString():'')].join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='customers.csv';a.click();toast(`${r.length} customer${r.length===1?'':'s'} downloaded`)}
-async function delCust(id){if(!await ask(`Remove ${D.cust.get(id)?.name||'this customer'}?`,'Their card and stamps at your shop are cleared. Rewards you already gave stay in your history. They can join again later.','Remove',1))return;try{await api('/api/shop/customers/'+id,'DELETE');toast('Customer removed');CSEL=null;document.body.classList.remove('pv');await refresh(true)}catch(e){toast(e.message)}}
+// the counter or the panel adds a birthday the customer never gave. Only when there is none; the customer can change it later
+async function setBday(id,v){if(!v)return toast('Pick the birthday');await saveBday(id,v);if(D.cust.get(id)?.birthday===v){saveCache();toast('Birthday saved');paint()}}
+async function delCust(id){if(!await ask(`Remove ${D.cust.get(id)?.name||'this customer'}?`,'Their card and stamps at your shop are cleared. Rewards you already gave stay in your history. They can join again later.','Remove',1,5))return;try{await api('/api/shop/customers/'+id,'DELETE');toast('Customer removed');CSEL=null;document.body.classList.remove('pv');await refresh(true)}catch(e){toast(e.message)}}
 function wa(id){ // free click-to-chat: opens the owner's own WhatsApp with the message ready
   const c=D.cust.get(id),T=tpls(),v={name:c.name.split(' ')[0],shop:D.me.name,stamps:c.stamps,size:D.me.card_size,app:location.origin},fill=t=>t.replace(/\{(name|shop|stamps|size|app)\}/g,(_,k)=>v[k]);
   if(!c.phone)return toast('No phone number for this customer');
-  sheet(`<h2>Message ${esc(c.name)}</h2><p class="mu sm">WhatsApp · ${esc(fmtPhone(c.phone))}</p><div class="chips" style="margin-top:12px">${T.map((t,i)=>`<button class="chip" onclick="$('#wm').value=window.__t[${i}]">${esc(t.name)}</button>`).join('')}<button class="chip" onclick="editTpl(${id})">${ic('edit',16)} Edit templates</button></div>
+  sheet(`<h2>WhatsApp ${esc(c.name)}</h2><p class="mu sm">${ic('brand-whatsapp',16)} ${esc(fmtPhone(c.phone))}</p><div class="chips" style="margin-top:12px">${T.map((t,i)=>`<button class="chip" onclick="$('#wm').value=window.__t[${i}]">${esc(t.name)}</button>`).join('')}<button class="chip" onclick="editTpl(${id})">${ic('edit',16)} Edit templates</button></div>
     <textarea id="wm" style="min-height:120px">${esc(fill(T[0]?.text||''))}</textarea><p class="hint" style="margin:8px 0 16px">This opens WhatsApp with the message ready. You tap Send, so it goes from your own number.</p>
     <button class="btn full" onclick="window.open('https://wa.me/${(c.phone||'').replace(/\D/g,'')}?text='+encodeURIComponent($('#wm').value),'_blank');closeSheet()">${ic('brand-whatsapp',20)}Open WhatsApp</button>`);window.__t=T.map(t=>fill(t.text))}
 /* WhatsApp templates: the shop's own (up to 12), saved to the shop so every device gets them */
@@ -566,7 +586,7 @@ function cards(){const m=D.me,t=m.card_type||'stamp',gone=m.card_removed_at&&!TY
   <div class="prevw"><p class="sec">On their phone</p><div id="pvcard">${CT==='type'?tyCard():CT==='rewards'?rwCard():cdCard()}</div>${CT==='rewards'&&isStamp()?'<p class="hint" style="margin-top:8px">Tap a stamp spot to add or change its reward.</p>':''}
    <p class="sec" style="margin-top:20px">In Google Wallet</p><div class="pass" id="pvpass" style="--pass:${hexOk(m.card_head_color)?m.card_head_color:HEAD0}"><div class="h">${shopMark(m)}<b>${esc(m.name)}</b><span>${isStamp()?'3 / '+m.card_size:esc(CARD_TYPES[t]?.k||'')}</span></div>${isStamp()?`<img class="hero" id="pvhero" alt="" src="${heroSrc(headC||m.card_head_color)}">`:''}<div class="m"><span><small>Member</small><b style="font-size:15px">Your customer</b></span><span style="text-align:right"><small>${isStamp()?'Reward':esc(CARD_TYPES[t]?.t||'')}</small><b style="font-size:15px">${esc(isStamp()?(visibleFor(0)[0]?.title||'Add a reward'):cval({balance:0}))}</b></span></div><div class="qr" id="pvqr"></div></div><p class="hint" style="margin-top:8px">Apple Wallet is coming soon and will use the same layout.</p></div></div>`}
 const heroSrc=c=>{const rs=[...new Set(visibleFor(0).map(r=>r.stamps_required))].filter(n=>n<=D.me.card_size);return `/api/wallet-hero.png?c=${(hexOk(c)?c:HEAD0).slice(1)}&s=${D.me.card_size}&n=3&r=${rs.join('.')}&i=${encodeURIComponent(($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g||D.me.stamp_icon||'star')}`};
-async function cardsAfter(){try{const e=$('#pvqr');if(e)e.innerHTML=await qrSvg(D.me.scan_url,240)}catch{}}
+async function cardsAfter(){bdPick();try{const e=$('#pvqr');if(e)e.innerHTML=await qrSvg(D.me.scan_url,240)}catch{}}
 /* Card type: pick one of the 7 types and the few numbers it needs. The preview follows as you type */
 function typeForm(){const m=D.me;if(!TY||TY.shop!==m.id)TY={shop:m.id,type:m.card_type||'stamp',cfg:{...(m.card_cfg||{})}};const t=TY.type,g=TY.cfg,
   num=(k,l,ph,hint)=>`<label class="lb" for="ty_${k}">${l}</label><input class="in2 num" id="ty_${k}" inputmode="numeric" value="${esc(g[k]??'')}" placeholder="${ph}" oninput="TY.cfg.${k}=this.value;tyPrev()">${hint?`<p class="hint" style="margin-top:6px">${hint}</p>`:''}`,
@@ -589,7 +609,7 @@ function tyRw(i,k,v){const a=TY.cfg.rewards=[...(TY.cfg.rewards||[])];a[i]={...(
 async function saveType(){const t=TY.type,m=D.me,keepPer=(m.card_type||'stamp')==='stamp'?+(m.card_cfg||{}).per||0:0;
   if(!m.card_removed_at&&t!==(D.me.card_type||'stamp')&&!await ask(`Switch to ${CARD_TYPES[t].t}?`,'Customers see the new card straight away, and staff get the buttons for it at the counter.','Switch'))return;
   try{await api('/api/shop/card-type','PUT',{card_type:t,card_cfg:t==='stamp'?{per:keepPer}:{...TY.cfg,rewards:(TY.cfg.rewards||[]).filter(w=>w&&w.title)}});toast(m.card_removed_at?'Card added. Customers can collect again.':'Card type saved');TY=null;await refresh(true)}catch(e){toast(e.message)}}
-async function rmCard(){if(!await ask('Remove your card?','It disappears from every customer\u2019s phone. Their stamps, balances and waiting rewards end, and stamping stops. You can add a new card later; it starts everyone fresh.','Remove card',1))return;
+async function rmCard(){if(!await ask('Remove your card?','It disappears from every customer\u2019s phone. Their stamps, balances and waiting rewards end, and stamping stops. You can add a new card later; it starts everyone fresh.','Remove card',1,5))return;
   try{await api('/api/shop/card','DELETE');TY=null;CT='type';toast('Card removed');await refresh(true)}catch(e){toast(e.message)}}
 /* Rewards and rules (stamp cards): pick a level, tap a stamp spot to add or change its reward; below, how stamps are earned and kept */
 const rwTier=()=>D.tiers.find(t=>t.id===rwLv),rwVis=()=>visibleFor(rwTier()?.min_spend||0);
@@ -608,13 +628,17 @@ function rulesForm(){const m=D.me,per=+(m.card_cfg||{}).per||0;
     <label class="lb" for="rper">One stamp per</label><select class="in2" id="rper" onchange="$('#rperb').hidden=this.value==='0'"><option value="0" ${per?'':'selected'}>Visit</option><option value="1" ${per?'selected':''}>Amount spent</option></select>
     <div id="rperb" ${per?'':'hidden'}><label class="lb" for="rpera">Amount for 1 stamp, in ${esc(sym())}</label><input class="in2 num" id="rpera" inputmode="numeric" value="${per||''}" placeholder="${(m.currency||'INR')==='INR'?200:10}"><p class="hint" style="margin-top:6px">A bill of 3 times this amount earns 3 stamps; any smaller bill still earns 1. It only counts when the bill is typed in at the counter. Without a bill, a visit earns 1 stamp.</p></div>
     <label class="lb" for="sx">Stamps expire</label><select class="in2" id="sx">${[[0,'Never'],[1,'After 1 month without a visit'],[2,'After 2 months without a visit'],[3,'After 3 months without a visit'],[6,'After 6 months without a visit']].map(([v,l])=>`<option value="${v}" ${(m.stamp_expiry_months||0)===v?'selected':''}>${l}</option>`).join('')}</select>
-    <div class="row2"><div><label class="lb" for="swl">Welcome stamps</label><select class="in2" id="swl">${[0,1,2,3,4,5].map(v=>`<option ${m.welcome_stamps===v?'selected':''}>${v}</option>`).join('')}</select></div><div><label class="lb" for="sbd">Birthday stamps</label><select class="in2" id="sbd">${[0,1,2,3,4,5].map(v=>`<option ${m.birthday_stamps===v?'selected':''}>${v}</option>`).join('')}</select></div></div>
+    <div class="row2"><div><label class="lb" for="swl">Welcome stamps</label><select class="in2" id="swl">${[0,1,2,3,4,5].map(v=>`<option ${m.welcome_stamps===v?'selected':''}>${v}</option>`).join('')}</select></div><div><label class="lb" for="bdk">Birthday gift</label><select class="in2" id="bdk" onchange="bdPick()">${[['none','No gift'],['stamps','Bonus stamps'],['reward','One of your rewards'],['own','Write your own']].map(([v,l])=>`<option value="${v}" ${(m.bday_kind||'none')===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    <div id="bdx1" hidden><label class="lb" for="sbd">Birthday stamps</label><select class="in2" id="sbd">${[1,2,3,4,5].map(v=>`<option ${m.birthday_stamps===v?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div id="bdx2" hidden><label class="lb" for="bdr">Reward</label><select class="in2" id="bdr">${D.rewards.map(r=>`<option value="${r.id}" ${m.bday_reward===r.id?'selected':''}>${esc(r.title)}</option>`).join('')}</select></div>
+    <div id="bdx3" hidden><label class="lb" for="bdt">Gift</label><input class="in2" id="bdt" maxlength="60" value="${esc(m.bday_text||'')}" placeholder="20% off your bill"></div>
     <label class="chk"><input type="checkbox" id="mm" ${m.multi_per_day?'checked':''}>More than one stamp a day for the same customer</label>
     <label class="chk"><input type="checkbox" id="fl" ${m.fraud_limits?'checked':''}>Block scan abuse: at most 2 scans an hour, and a 10-minute wait after you decline one (recommended)</label>
-    <p class="hint">Expired stamps are wiped; rewards already earned stay. Birthday stamps go to customers who gave their birthday, in their birthday week.</p>
+    <p class="hint">Expired stamps are wiped; rewards already earned stay. The birthday gift goes to customers whose birthday has been on file for 30 days, on their birthday, and waits 14 days for them.</p>
     <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn" onclick="saveRules()" data-busy="Saving…">Save rules</button></div></div>`}
+function bdPick(){const k=$('#bdk')?.value;['stamps','reward','own'].forEach((v,i)=>{const e=$('#bdx'+(i+1));if(e)e.hidden=k!==v})}
 async function saveRules(){const per=$('#rper').value==='1'?billVal($('#rpera').value):0;if(per==null||$('#rper').value==='1'&&!per){toast('Enter the amount for 1 stamp as a whole number');return $('#rpera').focus()}
-  try{await api('/api/shop/settings','PATCH',{multi_per_day:$('#mm').checked,fraud_limits:$('#fl').checked,stamp_expiry_months:+$('#sx').value,welcome_stamps:+$('#swl').value,birthday_stamps:+$('#sbd').value});
+  try{await api('/api/shop/settings','PATCH',{multi_per_day:$('#mm').checked,fraud_limits:$('#fl').checked,stamp_expiry_months:+$('#sx').value,welcome_stamps:+$('#swl').value,birthday_stamps:$('#bdk').value==='stamps'?+$('#sbd').value:0,bday_kind:$('#bdk').value,bday_reward:+$('#bdr')?.value||null,bday_text:$('#bdt').value});
     if(per!==(+(D.me.card_cfg||{}).per||0))await api('/api/shop/card-type','PUT',{card_type:'stamp',card_cfg:{...(D.me.card_cfg||{}),per}});
     toast('Rules saved');await refresh(true)}catch(e){toast(e.message)}}
 /* one spot of the picked level: its own reward opens the editor; a reward it gets from Everyone or a lower level can be replaced for this level */
@@ -791,7 +815,7 @@ function settings(){const m=D.me,cn=(()=>{try{return new Intl.DisplayNames([],{t
    ${srow('Appearance','Light, dark, or the same as this device',`<select class="in2" style="width:auto" aria-label="Appearance" onchange="setTheme(this.value)">${[['auto','Same as device'],['light','Light'],['dark','Dark']].map(([v,l])=>`<option value="${v}" ${themeNow()===v?'selected':''}>${l}</option>`).join('')}</select>`)}</div>
   <h3 class="sec" style="margin-top:24px">Account</h3><div class="set">${srow('Email and password',esc(m.email),sbtn('Change','drawerPw()'))}
    ${srow('Sign out on all other devices','Lost a phone, or someone else knows your password? Takes effect within an hour.',sbtn('Sign out','logoutAll()'))}
-   ${srow('Log out','Of this device',sbtn('Log out','signOutAsk()'))}
+
    ${srow('Download your data','Customers, stamps and bills as a CSV file',sbtn(ic('download',18)+'Download','csv()'))}
    <div id="help"><p><b>Need help?</b><small>Write to us and we reply by email</small></p>${sbtn(ic('mail',18)+'Write to us','helpForm()')}</div>
    ${srow('<span class="danger">Delete shop</span>','Removes the shop, its card and every customer\u2019s stamps. We email a code to confirm.',sbtn('Delete','delShop()',' danger'))}</div>`}
@@ -838,7 +862,7 @@ function agreeView(){sheet(`<h2>Please review our updated terms</h2><p class="hi
   <button class="btn full" id="agok" data-busy="Saving…">I agree</button><p style="text-align:center;margin-top:8px"><a href="#" class="hint" style="display:inline-block;padding:10px" onclick="event.preventDefault();closeSheet();signOut()">Not now, log out</a></p>`,1);
   $('#sheet .x')?.remove();$('#sheet').onclick=null;
   $('#agok').onclick=async()=>{try{await api('/api/shop/agree','POST',{version:D.me.legal_ver});D.me.agreed_ver=D.me.legal_ver;saveCache();closeSheet();toast('Thank you');maybeTour()}catch(e){toast(e.message)}}}
-async function delShop(){if(!await ask('Delete your shop?','Everything is erased for good and cannot be undone. Download your customers first if you want to keep them. We will email a code to confirm.','Send code',1))return;
+async function delShop(){if(!await ask('Delete your shop?','Everything is erased for good and cannot be undone. Download your customers first if you want to keep them. We will email a code to confirm.','Send code',1,5))return;
   try{const t=await api('/api/shop/delete','POST');
   sheet(`<h2>Confirm deletion</h2><p class="hint" style="margin-bottom:12px">We sent a 6-digit code to <b>${esc(t.sent_to)}</b>. Enter it to delete your shop permanently.</p>${codeBox('dcode')}<button class="btn red full" style="margin-top:14px" id="dok" data-busy="Deleting…">Delete permanently</button>`);$('#dcode').focus();
   $('#dok').onclick=async()=>{try{await api('/api/shop/delete/confirm','POST',{ticket:t.ticket,code:$('#dcode').value});closeSheet();store.del(CACHE);store.del('pushsent');D=null;authView();toast('Your shop is deleted')}catch(e){toast(e.message)}}}catch(e){toast(e.message)}}
@@ -871,7 +895,7 @@ addEventListener('resize',()=>{const f=$('#pstp iframe');if(f)f.style.transform=
 function posterHtml(m,qr){const host=location.host,hd=m.name.length>22?'26pt':m.name.length>12?'32pt':'40pt',nm=m.name.length>26?'24pt':m.name.length>16?'32pt':'40pt',
   contact=[m.address,m.instagram&&'@'+m.instagram,m.phone].filter(Boolean).map(esc).join('  ·  ');
   return `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(m.name)} · poster</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261219e">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261219g">
 <style>
 @page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#0d0d10}
 body{display:grid;place-items:center;padding:12px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}

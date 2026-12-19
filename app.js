@@ -85,10 +85,10 @@ async function sendMail(to,subject,text){
 const mask=e=>e.replace(/^(.)[^@]*(@.*)$/,'$1•••$2');
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const WAIT=30,DAY_CAP=+process.env.MAIL_DAILY_CAP||250;
-const FAKE_DOM=/(^|\.)(example\.(com|net|org)|test\.com|test|invalid|localhost|example|local|mailinator\.com|yopmail\.com|guerrillamail\.[a-z]+|sharklasers\.com|10minutemail\.[a-z]+|temp-?mail\.[a-z]+|tempmail[a-z]*\.[a-z]+|throwawaymail\.com|trashmail\.[a-z]+|maildrop\.cc|dispostable\.com|getnada\.com|fakeinbox\.com|mailnesia\.com|mohmal\.com|emailondeck\.com)$/,
-  FAKE_USER=/^(test\d*|testing|tester|asdf+|qwerty|fake|abc|abcd|xyz|a+|aa+|example|sample|demo|none|null|noreply|no-reply|nobody|spam)$/;
+const FAKE_DOM=/(^|\.)(example\.(com|net|org)|test\.com|test|invalid|localhost|example|local|mailinator\.com|yopmail\.com|guerrillamail\.[a-z]+|sharklasers\.com|10minutemail\.[a-z]+|temp-?mail\.[a-z]+|tempmail[a-z]*\.[a-z]+|throwawaymail\.com|trashmail\.[a-z]+|maildrop\.cc|dispostable\.com|getnada\.com|fakeinbox\.com|mailnesia\.com|mohmal\.com|emailondeck\.com|guerrillamailblock\.com|grr\.la|spam4\.me|mintemail\.com|mytemp\.email|tempail\.com|tempinbox\.com|tempr\.email|discard\.email|discardmail\.com|spamgourmet\.com|mailcatch\.com|mailpoof\.com|moakt\.com|emailfake\.com|fakemail\.net|burnermail\.io|33mail\.com|inboxkitten\.com|getairmail\.com|dropmail\.me|minuteinbox\.com|tmail\.ws|tmpmail\.(org|net)|mail\.tm|mail\.gw|1secmail\.(com|org|net)|harakirimail\.com|mailsac\.com|spambox\.us|trbvm\.com|byom\.de|anonbox\.net|jetable\.org|yopmail\.(fr|net)|cool\.fr\.nf|nospam\.ze\.tc|mvrht\.(com|net)|email-?temp\.[a-z]+|temp-?inbox\.[a-z]+|throwaway[a-z]*\.[a-z]+|disposable[a-z]*\.[a-z]+)$/,
+  FAKE_USER=/^(test\d*|testing\d*|tester\d*|testuser\d*|test[._-]?test|asdf+\d*|asd+|qwerty\d*|qwe+|fake\d*|abc\d*|abcd\d*|abcdef\d*|xyz\d*|a+|aa+|[a-z]|example|sample|demo\d*|dummy\d*|none|null|nil|na|noreply|no-reply|donotreply|nobody|spam|junk|temp|user\d*|admin|1+|12+3*4*5*6*|123456\d*|aaa+|xxx+|foo|bar|foobar)$/i;
 async function realEmail(e){
-  const[u,d]=e.split('@');if(!EMAIL.test(e)||FAKE_DOM.test(d)||FAKE_USER.test(u))throw err(400,'Use your real email address. We send a code to it.','BAD_EMAIL');
+  const[u,d]=e.split('@');if(!EMAIL.test(e)||FAKE_DOM.test(d)||FAKE_USER.test(u))throw err(400,'Use your real email address.','BAD_EMAIL');
   // no mail servers = the code can never arrive. Only a clear "no" blocks; a slow or failed lookup lets it through
   const mx=await Promise.race([require('dns').promises.resolveMx(d).catch(x=>x.code==='ENOTFOUND'||x.code==='ENODATA'?[]:null),new Promise(r=>setTimeout(r,2500,null))]);
   if(mx&&!mx.some(m=>m.exchange))throw err(400,`${d} cannot receive email. Check the spelling.`,'BAD_EMAIL');
@@ -133,8 +133,12 @@ async function notifyShop(shopId,payload){
 const custQr=id=>`SWC1.${id}.${crypto.createHmac('sha256',SECRET).update('cqr:'+id).digest('base64url').slice(0,12)}`;
 const custFromQr=async t=>{const m=String(t||'').trim().match(/^SWC1\.([1-9]\d{0,8})\.[\w-]{12}$/),e=m&&custQr(+m[1]);
   if(!m||e.length!==m[0].length||!crypto.timingSafeEqual(Buffer.from(e),Buffer.from(m[0])))throw err(400,'This is not a customer card QR. Ask the customer to open their card and show "My QR".');
-  return one('select id,name,status from customers where id=$1',[+m[1]])};
-const pubC=c=>({id:c.id,name:c.name,phone:c.phone,email:c.email,marketing_ok:c.marketing_ok,since:c.created_at});
+  return one('select id,name,status,birthday is not null bday from customers where id=$1',[+m[1]])};
+// pg gives a date column as local midnight: read its local parts, never toISOString (that shifts a day east of UTC)
+const ymd=d=>!d?null:d instanceof Date?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:String(d).slice(0,10);
+const pubC=c=>({id:c.id,name:c.name,phone:c.phone,email:c.email,marketing_ok:c.marketing_ok,since:c.created_at,birthday:ymd(c.birthday),
+  // a changed birthday can be changed again a year later
+  bday_next:c.birthday_changed_at?new Date(new Date(c.birthday_changed_at).getTime()+365*864e5).toISOString():null});
 const C=auth('customer');
 const cleanName=s=>String(s||'').trim().replace(/\s+/g,' ').slice(0,60);
 const cleanEmail=s=>String(s||'').trim().toLowerCase().slice(0,200);
@@ -142,9 +146,9 @@ const custEmail=v=>{const e=cleanEmail(v);if(e&&!EMAIL.test(e))throw err(400,'En
 // a real calendar date (no 31 Feb) for someone aged 5 to 110
 const birthday=v=>{if(!v)return null;v=String(v);const d=new Date(v+'T00:00:00Z'),age=(Date.now()-d)/315576e5;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||isNaN(d)||d.toISOString().slice(0,10)!==v||age<5||age>110)throw err(400,'Enter a valid birthday');return v};
-/* Join (join:true) or sign in, with an email and/or a phone number (sent as +<code><number>).
-   An email or number that already has an account must be proved: a code goes to that account's email.
-   Accounts with a phone only (made before emails existed) still open with the number alone, as before. */
+/* Join (join:true) or sign in, with an email and/or a phone number (sent as +<code><number>). Customers never get a code:
+   a card only pays out after a purchase at the counter, so opening someone else's card gains nothing the shop doesn't see.
+   ponytail: no proof of email ownership; fake and throwaway emails are refused (realEmail) and sign-ins are rate-limited per IP */
 app.post('/api/auth/login',dbLimit('login',20,600),h(async(req,res)=>{
   const b=req.body||{},email=custEmail(b.email),rawP=String(b.phone||'').trim(),phone=rawP?normPhone(rawP):null,name=cleanName(b.name);
   if(rawP&&!phone)throw err(400,'Enter a valid mobile number, with its country code');
@@ -152,31 +156,20 @@ app.post('/api/auth/login',dbLimit('login',20,600),h(async(req,res)=>{
   let c=(email&&await one('select * from customers where email=$1',[email]))||(phone&&await one('select * from customers where phone=$1',[phone]));
   if(c){
     if(c.status!=='active')throw err(403,'This account is blocked. Contact the shop.');
-    if(c.email)return res.json(await sendCode('customer_login',c.id,c.email,{ip:req.ip}));
-    // ponytail: a phone-only account opens with its number alone (same as before emails). Closing this needs SMS/WhatsApp codes.
     startSession(res,'customer',c);return res.json({customer:pubC(c)});
   }
   if(b.join!==true)throw err(404,'No card found with that. Tap "New customer" to join.','NOT_FOUND');
   if(name.length<2)throw err(400,'Add your name to create your card','NAME_REQUIRED');
   if(b.terms!==true)throw err(400,'Please accept the terms and privacy policy');
-  c=await one('insert into customers(phone,email,name,birthday,marketing_ok,terms_at) values($1,$2,$3,$4,$5,now()) returning *',
+  if(email)await realEmail(email);
+  c=await one('insert into customers(phone,email,name,birthday,birthday_set_at,birthday_by,marketing_ok,terms_at) values($1,$2,$3,$4::date,case when $4::date is not null then now() end,case when $4::date is not null then \'customer\' end,$5,now()) returning *',
     [phone,email,name,birthday(b.birthday),b.marketing===true]).catch(e=>{if(e.code==='23505')throw err(409,'That email or number was just registered. Please try again.');throw e});
   startSession(res,'customer',c);res.json({customer:pubC(c)});
 }));
-app.post('/api/auth/verify',dbLimit('verify',30,600),h(async(req,res)=>{
-  const r=await useCode(req.body.ticket,req.body.code,'customer_login'),c=await one("select * from customers where id=$1 and status='active'",[r.subject_id]);
-  if(!c)throw err(403,'This account is blocked. Contact the shop.');
-  startSession(res,'customer',c);res.json({customer:pubC(c)});
-}));
-// add or change my email: a code goes to the NEW address first
-app.post('/api/me/email',C,h(async(req,res)=>{
-  const e=custEmail(req.body.email);if(!e)throw err(400,'Enter your email');
-  if(await one('select 1 from customers where email=$1 and id<>$2',[e,req.uid]))throw err(409,'This email is already used by another account');
-  res.json(await sendCode('customer_email',req.uid,e,{ip:req.ip,newEmail:e}));
-}));
-app.post('/api/me/email/verify',C,h(async(req,res)=>{
-  const r=await useCode(req.body.ticket,req.body.code,'customer_email');if(r.subject_id!==req.uid)throw err(400,'This code has expired. Ask for a new one.');
-  const c=await one('update customers set email=$2 where id=$1 returning *',[req.uid,r.email]).catch(e=>{if(e.code==='23505')throw err(409,'This email is already used by another account');throw e});
+// add or change my email: no code (customers never get one), but fake and throwaway addresses are refused
+app.post('/api/me/email',C,limit('cemail',10,36e5,req=>req.uid),h(async(req,res)=>{
+  const e=custEmail(req.body.email);if(!e)throw err(400,'Enter your email');await realEmail(e);
+  const c=await one('update customers set email=$2 where id=$1 returning *',[req.uid,e]).catch(x=>{if(x.code==='23505')throw err(409,'This email is already used by another account');throw x});
   res.json({customer:pubC(c)});
 }));
 // a new name must reach every shop's synced list, so the cards are touched too
@@ -191,6 +184,15 @@ app.post('/api/me/push',C,limit('cpush',20,36e5,req=>req.uid),h(async(req,res)=>
 // turn notifications off on this phone (the browser subscription is dropped too)
 app.delete('/api/me/push',C,h(async(req,res)=>{await q('delete from customer_push where customer_id=$1 and endpoint=$2',[req.uid,String(req.body?.endpoint||'')]);res.json({ok:true})}));
 app.patch('/api/me',C,h(async(req,res)=>{
+  // birthday: set any time; once set, changed at most once a year. The shop sees the old date and when it changed
+  if('birthday' in req.body){const v=birthday(req.body.birthday);if(!v)throw err(400,'Enter your birthday');
+    const c=await one(`update customers set birthday=$2::date,birthday_set_at=now(),birthday_by='customer',
+        birthday_prev=case when birthday is null then birthday_prev else birthday end,birthday_changed_at=case when birthday is null then birthday_changed_at else now() end
+      where id=$1 and birthday is distinct from $2::date and (birthday is null or birthday_changed_at is null or birthday_changed_at<now()-interval '365 days') returning *`,[req.uid,v]);
+    if(!c){const o=await one('select * from customers where id=$1',[req.uid]);if(ymd(o.birthday)===v)return res.json({customer:pubC(o)});
+      throw err(409,`You changed your birthday recently. You can change it again on ${new Date(pubC(o).bday_next).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}.`)}
+    await q('update cards set updated_at=now() where customer_id=$1',[req.uid]); // reaches every shop's synced list
+    return res.json({customer:pubC(c)})}
   if(typeof req.body.marketing==='boolean')return res.json({customer:pubC(await one('update customers set marketing_ok=$2 where id=$1 returning *',[req.uid,req.body.marketing]))});
   const name=cleanName(req.body.name);if(name.length<2)throw err(400,'Name is too short');res.json({customer:pubC(await renameCustomer(req.uid,name))})}));
 // remove one card from my wallet (leave that shop): the card and its stamps go; rewards already given stay in the shop's history.
@@ -269,6 +271,14 @@ async function decide(id,shopId,ok,amt=0,by=null){
   if(ok&&r.earned)await pushCust(r.customer_id,shopId,r.rewards[0]?.title);
   return r;
 }
+// a birthday reward or the shop's own gift: waits on the card for 14 days like a reward (redeemed with its code), then expires
+const birthdayGift=(shopId,custId)=>q(`with c as(update cards set updated_at=now() where customer_id=$2 and shop_id=$1 returning cycles)
+  insert into claims(reward_id,shop_id,customer_id,title,code,cycle,kind,expires_at)
+  -- reward_id stays empty: the card's own reward at that spot is still given normally on this card
+  select null::int,s.id,$2,left('Birthday gift: '||coalesce(case when s.bday_kind='reward' then w.title end,s.bday_text),120),
+    lpad(floor(random()*10000)::int::text,4,'0'),c.cycles,'birthday',now()+interval '14 days'
+  from shops s cross join c left join rewards w on w.id=s.bday_reward where s.id=$1 and (s.bday_kind='own' and s.bday_text is not null or w.id is not null)`,[shopId,custId])
+  .then(()=>pushCust(custId,shopId,'Your birthday gift')).catch(e=>console.error('birthday gift:',e.message));
 /* referrals: the customer's link is /s/<shop slug>?r=<code>. Signed, so nobody can claim to be another customer */
 const custRef=id=>`${id.toString(36)}-${crypto.createHmac('sha256',SECRET).update('ref:'+id).digest('base64url').slice(0,8)}`;
 const refId=t=>{const m=String(t||'').match(/^([0-9a-z]{1,7})-[\w-]{8}$/),id=m&&parseInt(m[1],36),e=id&&custRef(id);
@@ -298,7 +308,7 @@ async function requestStamp(uid,s,src='scan',ref=null){
   // ONE statement: join the shop (creates the card), then the anti-fraud checks, then the request
   const r=await one(`with cu as(select status from customers where id=$1),
     c as(insert into cards(customer_id,shop_id) select $1,$2 from cu where status='active'
-      on conflict(customer_id,shop_id) do update set removed_at=null,updated_at=now(),
+      on conflict(customer_id,shop_id) do update set removed_at=null,updated_at=now(),reviewed_cycle=case when cards.removed_at is not null then null else cards.reviewed_cycle end,
         -- a full card with no reward left to redeem (the shop has none) starts a new card
         stamps=case when cards.removed_at is null then 0 else cards.stamps end,cycles=cards.cycles+(cards.removed_at is null)::int
       where cards.removed_at is not null or (cards.stamps>=(select card_size from shops where id=$2)
@@ -324,21 +334,34 @@ async function requestStamp(uid,s,src='scan',ref=null){
   if(!r.id)return r.full?'full':r.today?'already_today':['cooldown','hour_limit','day_limit'].find(k=>r[k])||'pending';
   await notifyShop(s.id,{t:'pending'}).catch(e=>console.error('push:',e.message));return 'pending';
 }
+// hour limit: when the oldest of the last 2 scans turns an hour old, the customer may ask again
+const scanReply=async(uid,s,st)=>({status:st,shop_id:s.id,...st==='hour_limit'&&await one(`select min(created_at)+interval '1 hour' retry_at from
+  (select created_at from stamp_requests where customer_id=$1 and shop_id=$2 and source='scan' order by created_at desc limit ${MAX_PER_HOUR}) x`,[uid,s.id])});
 app.post('/api/scan/:key',C,stampLimit,h(async(req,res)=>{
   const s=await findShop(req.params.key);if(!s)throw err(404,'This QR code or shop code is not valid');
-  res.json({status:await requestStamp(req.uid,s,'scan',req.body?.ref),shop_id:s.id});
+  res.json(await scanReply(req.uid,s,await requestStamp(req.uid,s,'scan',req.body?.ref)));
 }));
 app.post('/api/cards/:shopId(\\d{1,9})/request',C,stampLimit,h(async(req,res)=>{
   const s=await one("select * from shops where id=$1 and status='active'",[+req.params.shopId]);if(!s)throw err(404,'Card not found');
-  res.json({status:await requestStamp(req.uid,s),shop_id:s.id});
+  res.json(await scanReply(req.uid,s,await requestStamp(req.uid,s)));
 }));
+/* live updates for an open customer page: polled every 3 s while it is on screen. One small value that changes whenever
+   anything on any of my cards changes (a stamp from either side, a decline, a redeem, an undo, a reward) */
+const liveV=uid=>one(`select concat_ws('.',(select extract(epoch from max(updated_at)) from cards where customer_id=$1),
+    (select extract(epoch from max(updated_at)) from claims where customer_id=$1),
+    (select max(id)||':'||count(*) filter(where status='pending') from stamp_requests where customer_id=$1 and created_at>now()-interval '1 day'),
+    (select string_agg(id::text||status,',') from stamp_requests where customer_id=$1 and created_at>now()-interval '1 day' and (status='pending' or decided_at>now()-interval '15 minutes'))) v`,[uid]).then(r=>r.v);
+app.get('/api/me/live',C,h(async(req,res)=>res.set('Cache-Control','private, no-store').json({v:await liveV(req.uid)})));
+// the Google review prompt: review = tapped "Review on Google" (quiet 14 days), later = "Not now" (7 days), done = "I have already reviewed" (quiet until a new card)
+app.post('/api/cards/:shopId(\\d{1,9})/review',C,h(async(req,res)=>{const a=req.body?.act;if(!['review','later','done'].includes(a))throw err(400,'Unknown choice');
+  await q(`update cards set ${a==='review'?'review_at=now()':a==='later'?'review_skip_at=now()':'reviewed_cycle=cycles'} where customer_id=$1 and shop_id=$2`,[req.uid,+req.params.shopId]);res.json({ok:true})}));
 // polled every few seconds while a request is waiting (and only then): one indexed row
 app.get('/api/cards/:shopId(\\d{1,9})/status',C,h(async(req,res)=>{
   res.json(await one(`select (select status from stamp_requests where customer_id=$1 and shop_id=$2 order by id desc limit 1) status,
     (select stamps from cards where customer_id=$1 and shop_id=$2) stamps`,[req.uid,+req.params.shopId]));
 }));
 app.get('/api/home',C,h(async(req,res)=>{
-  const [me,cards,rw,claims]=await Promise.all([
+  const [me,cards,rw,claims,v]=await Promise.all([
     one('select * from customers where id=$1',[req.uid]),
     q(`select s.id shop_id,s.name,s.slug,s.phone,s.address,s.hours,s.card_size,s.stamp_icon,s.stamp_color,s.card_head_color,s.card_body_ver,s.stamp_img_ver,s.paused,s.review_url,s.instagram,s.whatsapp,s.logo_ver,k.stamps,k.visits,s.referral_stamps,s.card_type,s.card_cfg,s.lat,s.lng,k.balance::int balance,to_char(k.valid_until,'YYYY-MM-DD') valid_until,s.currency,
       (select count(*) from referrals f where f.shop_id=s.id and f.referrer_id=k.customer_id and f.rewarded_at is not null)::int friends,
@@ -347,15 +370,21 @@ app.get('/api/home',C,h(async(req,res)=>{
       -- the level's badge and rank (1 = lowest level above Regular) only: the spend itself never leaves the shop
       (select json_build_object('badge',t.badge,'rank',(select count(*) from reward_tiers t3 where t3.shop_id=s.id and t3.min_spend<=t.min_spend)) from reward_tiers t where t.shop_id=s.id and t.min_spend<=k.spend order by t.min_spend desc limit 1) tier,
       exists(select 1 from stamp_requests r where r.customer_id=k.customer_id and r.shop_id=s.id and r.status='pending') pending,
+      -- got a stamp just now: today (shop's day), or the last hour when the shop allows more than one a day. The Request button hides
+      exists(select 1 from stamp_requests r where r.customer_id=k.customer_id and r.shop_id=s.id and r.status='approved' and r.${NOT_BONUS}
+        and case when s.multi_per_day then r.decided_at>now()-interval '1 hour' else (r.decided_at at time zone s.timezone)::date=(now() at time zone s.timezone)::date end) stamped,
+      -- ask for a Google review now? not after "already reviewed" on this card, 14 days after "Review on Google", 7 days after "Not now"
+      (s.review_url is not null and k.visits>=2 and k.reviewed_cycle is distinct from k.cycles and coalesce(k.review_at,'-infinity')<now()-interval '14 days'
+        and coalesce(k.review_skip_at,'-infinity')<now()-interval '7 days') ask_review,
       -- rewards already redeemed on THIS card (current cycle): their stamp turns green
       array(select l.reward_id from claims l where l.customer_id=k.customer_id and l.shop_id=s.id and l.cycle=k.cycles and l.status='redeemed' and l.reward_id is not null) redeemed
       from cards k join shops s on s.id=k.shop_id where k.customer_id=$1 and k.removed_at is null and s.status='active' order by coalesce(k.last_visit,k.created_at) desc`,[req.uid]),
     q(`select w.shop_id,w.id,w.title,w.stamps_required,w.img_ver from cards k join rewards w on w.shop_id=k.shop_id
       where k.customer_id=$1 and k.removed_at is null and ${VISIBLE('k.shop_id','k.spend')} order by w.stamps_required`,[req.uid]),
-    q("select id,reward_id,shop_id,title,code from claims where customer_id=$1 and status='earned' order by earned_at",[req.uid])]);
+    q("select id,reward_id,shop_id,title,code,kind,expires_at from claims where customer_id=$1 and status='earned' order by earned_at",[req.uid]),liveV(req.uid)]);
   if(!me||me.status!=='active'){clear(res,'customer');throw err(401,'Please sign in')}
   cards.forEach(c=>{c.rewards=rw.filter(r=>r.shop_id===c.shop_id);c.claims=claims.filter(l=>l.shop_id===c.shop_id)});
-  res.set('Cache-Control','private, no-cache').json({me:{...pubC(me),qr:custQr(me.id),ref:custRef(me.id),vapid:webpush?process.env.VAPID_PUBLIC_KEY:null,wallet:!!WALLET},cards,claims,visits:cards.reduce((a,c)=>a+c.visits,0)});
+  res.set('Cache-Control','private, no-cache').json({me:{...pubC(me),qr:custQr(me.id),ref:custRef(me.id),vapid:webpush?process.env.VAPID_PUBLIC_KEY:null,wallet:!!WALLET},cards,claims,v,visits:cards.reduce((a,c)=>a+c.visits,0)});
 }));
 /* ---- Google Wallet: a "save" link signed with the service account (GOOGLE_WALLET_KEY = base64 of its JSON key).
    Off unless both env vars are set. While the issuer account is in demo mode only its test users can save.
@@ -381,7 +410,7 @@ app.get('/api/cards/:shopId(\\d{1,9})/wallet',C,limit('wallet',30,36e5,req=>req.
       programLogo:{sourceUri:{uri:c.logo_ver?`${base}/api/logo/${c.id}?v=${c.logo_ver}`:`${base}/wallet-logo.png`}}}],
     loyaltyObjects:[{id:`${WALLET.id}.stampwise_c${req.uid}_s${c.id}`,classId:cls,state:'ACTIVE',accountId:String(req.uid),accountName:c.cname,
       loyaltyPoints:{label:pts[0],balance:{string:pts[1]}},barcode:{type:'QR_CODE',value:custQr(req.uid),alternateText:'Show at the counter'},
-      ...(t==='stamp'?{heroImage:{sourceUri:{uri:`${base}/api/wallet-hero.png?c=${(c.card_head_color||'#122D40').slice(1)}&s=${c.card_size}&n=${Math.min(c.stamps,c.card_size)}&r=${await spots()}&i=${encodeURIComponent(c.stamp_icon||'star')}`},contentDescription:{defaultValue:{language:'en',value:`${c.stamps} of ${c.card_size} stamps`}}}}:{}),
+      ...(t==='stamp'?{heroImage:{sourceUri:{uri:`${base}/api/wallet-hero.png?l=2&c=${(c.card_head_color||'#122D40').slice(1)}&s=${c.card_size}&n=${Math.min(c.stamps,c.card_size)}&r=${await spots()}&i=${encodeURIComponent(c.stamp_icon||'star')}`},contentDescription:{defaultValue:{language:'en',value:`${c.stamps} of ${c.card_size} stamps`}}}}:{}),
       linksModuleData:{uris:[{uri:`${base}/card#card/${c.id}`,description:'Open your card'}]}}]}}].map(b64j).join('.');
   const sig=crypto.sign('RSA-SHA256',Buffer.from(jwt),WALLET.key).toString('base64url');
   res.json({url:'https://pay.google.com/gp/v/save/'+jwt+'.'+sig});
@@ -534,7 +563,7 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
 app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
   res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
-const ME='card_removed_at,msg_templates,agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
+const ME='bday_kind,bday_reward,bday_text,card_removed_at,msg_templates,agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',SC0,h(async(req,res)=>{
@@ -555,9 +584,9 @@ app.get('/api/shop/sync',SC0,h(async(req,res)=>{
     full?q('select id,min_spend,badge from reward_tiers where shop_id=$1 order by min_spend',[id]):null,
     q(`select r.id,r.created_at,r.customer_id,c.name,c.phone,c.email,k.stamps,k.visits from stamp_requests r join customers c on c.id=r.customer_id
       join cards k on k.customer_id=r.customer_id and k.shop_id=r.shop_id where r.shop_id=$1 and r.status='pending' order by r.created_at limit 200`,[id]),
-    q(`select c.id,c.name,c.phone,c.email,to_char(c.birthday,'YYYY-MM-DD') birthday,c.marketing_ok offers,k.stamps,k.visits,k.cycles,k.earned,k.redeemed,k.spend::int spend,k.balance::int balance,to_char(k.valid_until,'YYYY-MM-DD') valid_until,k.created_at joined,k.last_visit,k.note,k.updated_at u,k.removed_at is not null removed
+    q(`select c.id,c.name,c.phone,c.email,to_char(c.birthday,'YYYY-MM-DD') birthday,to_char(c.birthday_prev,'YYYY-MM-DD') bday_prev,c.birthday_changed_at bday_changed,c.birthday_by bday_by,c.marketing_ok offers,k.stamps,k.visits,k.cycles,k.earned,k.redeemed,k.spend::int spend,k.balance::int balance,to_char(k.valid_until,'YYYY-MM-DD') valid_until,k.created_at joined,k.last_visit,k.note,k.updated_at u,k.removed_at is not null removed
       from cards k join customers c on c.id=k.customer_id where k.shop_id=$1 and ${cw} order by k.updated_at,k.customer_id limit ${L}`,[id,...cp]),
-    q(`select id,customer_id,title,code,status,earned_at,redeemed_at,updated_at u from claims l
+    q(`select id,customer_id,reward_id,title,code,status,earned_at,redeemed_at,updated_at u from claims l
       where shop_id=$1 and ${lw} order by updated_at,id limit ${L}`,[id,...lp]),
     // the owner's staff list with stamps given in the last 30 days; a staff member gets their own name instead
     !full?null:req.staff?q('select id,name,can_customers from shop_staff where id=$1',[req.staff]):q(`select st.id,st.name,st.email,st.disabled,st.can_customers,
@@ -689,6 +718,14 @@ app.patch('/api/shop/settings',S,h(async(req,res)=>{
     stamp_expiry_months=case when $19::int is null then stamp_expiry_months else nullif($19,0) end,welcome_stamps=coalesce($20,welcome_stamps),birthday_stamps=coalesce($21,birthday_stamps),
     referral_stamps=coalesce($22,referral_stamps),referral_max=coalesce($23,referral_max) where id=$1`,
     [req.uid,str(b.name,80)||null,str(b.phone,20),str(b.address,200),str(b.hours,60),null,null,bool(b.multi_per_day),STAMPS.includes(b.stamp_icon)?b.stamp_icon:null,rv,ig,wa,col,head,g.country,g.currency,g.timezone,bool(b.fraud_limits),pick(b.stamp_expiry_months,[0,1,2,3,6],'stamp expiry'),pick(b.welcome_stamps,[0,1,2,3,4,5],'welcome stamps'),pick(b.birthday_stamps,[0,1,2,3,4,5],'birthday stamps'),pick(b.referral_stamps,[0,1,2,3,4,5],'friend bonus'),pick(b.referral_max,[5,10,20,50,100],'friends per customer')]);
+  // birthday gift: none, stamps (birthday_stamps), one of the shop's rewards, or its own text
+  if(b.bday_kind==null&&b.birthday_stamps!=null)b.bday_kind=+b.birthday_stamps>0?'stamps':'none'; // older dashboards send only the stamps
+  if(b.bday_kind!=null){const k=b.bday_kind;if(!['none','stamps','reward','own'].includes(k))throw err(400,'Pick a birthday gift');
+    const rw=k==='reward'?+b.bday_reward:null,tx=k==='own'?str(b.bday_text,60):null;
+    if(k==='reward'&&!await one('select 1 from rewards where id=$1 and shop_id=$2 and active',[rw,req.uid]))throw err(400,'Pick one of your rewards');
+    if(k==='own'&&!tx)throw err(400,'Write the birthday gift, like "20% off your bill"');
+    if(k==='stamps'&&!(+b.birthday_stamps>0))throw err(400,'Pick how many birthday stamps');
+    await q('update shops set bday_kind=$2,bday_reward=$3,bday_text=$4,birthday_stamps=case when $2=\'stamps\' then birthday_stamps else 0 end where id=$1',[req.uid,k,rw,tx])}
   res.json({ok:true});
 }));
 // pause switch: stops stamps, approvals and redemptions until the shop resumes. Waiting requests are closed
@@ -734,18 +771,18 @@ const waitingRewards=(c,s)=>q("select id,title,code from claims where customer_i
 /* the counter's Camera and phone search: who is it and what is on their card. Changes nothing: the stamp or reward is a second tap */
 app.post('/api/shop/find',SC,limit('find',900,36e5,req=>req.uid),h(async(req,res)=>{const b=req.body||{},s=await one('select id,country,card_size from shops where id=$1',[req.uid]);let c;
   if(b.qr!=null)c=await custFromQr(b.qr);
-  else{const p=normPhone(b.phone,s.country);if(!p)throw err(400,'Enter a valid mobile number');c=await one('select id,name,status from customers where phone=$1',[p]);
+  else{const p=normPhone(b.phone,s.country);if(!p)throw err(400,'Enter a valid mobile number');c=await one('select id,name,status,birthday is not null bday from customers where phone=$1',[p]);
     if(!c)throw err(404,'New customer: enter their name to create the card','NEW')}
   if(!c||c.status!=='active')throw err(404,c?'This customer account is blocked or deleted':'Customer not found');
   const k=await one("select stamps,visits,balance::int balance,to_char(valid_until,'YYYY-MM-DD') valid_until from cards where customer_id=$1 and shop_id=$2 and removed_at is null",[c.id,s.id]);
-  res.json({customer:{id:c.id,name:c.name,new:!k},card:k,card_size:s.card_size,waiting:await waitingRewards(c.id,s.id)})}));
+  res.json({customer:{id:c.id,name:c.name,new:!k,bday:!!c.bday},card:k,card_size:s.card_size,waiting:await waitingRewards(c.id,s.id)})}));
 app.post('/api/shop/stamp',SC,limit('give',600,36e5,req=>req.uid),h(async(req,res)=>{
   const b=req.body||{},s=await one('select * from shops where id=$1',[req.uid]),amt=money(b.amount);
   if(s.paused)throw err(409,s.card_removed_at?'You have no card right now. Add one on the Cards page.':'Your program is paused. Resume it to give stamps.');
   let c,src;
   if(b.qr!=null){src='qr';c=await custFromQr(b.qr)}
   else{src='phone';const p=normPhone(b.phone,s.country);if(!p)throw err(400,'Enter a valid mobile number');
-    c=await one('select id,name,status from customers where phone=$1',[p]);
+    c=await one('select id,name,status,birthday is not null bday from customers where phone=$1',[p]);
     if(!c){const name=cleanName(b.name);if(name.length<2)throw err(404,'New customer: enter their name to create the card','NEW');
       c=await one('insert into customers(phone,name) values($1,$2) on conflict(phone) do update set phone=excluded.phone returning id,name,status',[p,name])}}
   if(!c||c.status!=='active')throw err(404,c?'This customer account is blocked or deleted':'Customer not found');
@@ -756,7 +793,7 @@ app.post('/api/shop/stamp',SC,limit('give',600,36e5,req=>req.uid),h(async(req,re
       where q.shop_id=$1 and q.customer_id=$2 and q.status='approved' and q.${NOT_BONUS} and q.decided_at>now()-interval '10 minutes' order by q.id desc limit 1`,[s.id,c.id]);
     return res.json({status:k?'approved':'already_today',request_id:k?.id,customer:{id:c.id,name:c.name},stamps:k?.stamps??0,card_size:s.card_size,earned:[],waiting:await waitingRewards(c.id,s.id)})}
   try{
-  const r=await requestStamp(c.id,s,src),id=r.id||r.pid,who={id:c.id,name:c.name,new:!!r.joined};
+  const r=await requestStamp(c.id,s,src),id=r.id||r.pid,who={id:c.id,name:c.name,new:!!r.joined,bday:!!c.bday};
   if(!stampy(s))return res.json({status:'member',customer:who,card:await one("select balance::int balance,to_char(valid_until,'YYYY-MM-DD') valid_until,visits from cards where customer_id=$1 and shop_id=$2",[c.id,s.id])});
   if(!id){const k=await one('select stamps from cards where customer_id=$1 and shop_id=$2',[c.id,s.id]);
     return res.json({status:r.full?'full':'already_today',customer:who,stamps:k?.stamps??0,card_size:s.card_size,waiting:await waitingRewards(c.id,s.id)})}
@@ -796,6 +833,11 @@ app.post('/api/shop/stamps/:id(\\d{1,9})/undo',SC,h(async(req,res)=>{
   res.json({ok:true});
 }));
 // the shop's private note about a customer
+// the counter adds a birthday the customer never gave (optional, next to the bill). Never overwrites one: only the customer changes it
+app.post('/api/shop/customers/:id(\\d{1,9})/birthday',SC,h(async(req,res)=>{const v=birthday(req.body?.birthday);if(!v)throw err(400,'Enter the birthday');
+  const c=await one(`update customers c set birthday=$3::date,birthday_set_at=now(),birthday_by='shop' where id=$1 and birthday is null
+    and exists(select 1 from cards k where k.customer_id=c.id and k.shop_id=$2) returning id`,[+req.params.id,req.uid,v]);
+  if(!c)throw err(409,'This customer already has a birthday');await q('update cards set updated_at=now() where customer_id=$1',[+req.params.id]);res.json({ok:true,birthday:v})}));
 app.patch('/api/shop/customers/:id(\\d{1,9})',SCC,h(async(req,res)=>{
   const n=String(req.body?.note??'').trim().slice(0,500);
   if(!await one("update cards set note=nullif($3,''),updated_at=now() where customer_id=$1 and shop_id=$2 returning 1",[+req.params.id,req.uid,n]))throw err(404,'Customer not found');
@@ -1068,13 +1110,17 @@ app.get('/api/cron/daily',h(async(req,res)=>{
     and k.stamps>0 and k.removed_at is null and coalesce(k.last_visit,k.created_at)<now()-make_interval(months=>s.stamp_expiry_months) returning 1`);
   // birthday stamps: once a year, at the start of the birthday week (the 7 days up to the birthday) in the shop's time zone.
   // bday_year = the year of that birthday, so a 2 January birthday given on 28 December is not given again on 1 January
-  const bd=await q(`with t as(select id,birthday_stamps n,(now() at time zone timezone)::date d0 from shops where birthday_stamps>0 and status='active' and not paused and (trial_ends>now() or paid_until>now())),
-    x as(select k.customer_id,t.id shop_id,t.n,extract(year from g)::int y from t join cards k on k.shop_id=t.id and k.removed_at is null
-      join customers c on c.id=k.customer_id and c.status='active' and c.birthday is not null
+  // the gift is the shop's pick: stamps, one of its rewards or its own text (a reward waits 14 days). The birthday must have been
+  // on the card for 30 days, so changing it (or joining "on my birthday") never pays out at once
+  await q(`update claims set status='void',updated_at=now() where status='earned' and expires_at<now()`);
+  const bd=await q(`with t as(select id,bday_kind kind,birthday_stamps n,(now() at time zone timezone)::date d0 from shops where (bday_kind='stamps' and birthday_stamps>0 or bday_kind='reward' and bday_reward is not null or bday_kind='own' and bday_text is not null)
+      and status='active' and not paused and (trial_ends>now() or paid_until>now())),
+    x as(select k.customer_id,t.id shop_id,t.n,t.kind,extract(year from g)::int y from t join cards k on k.shop_id=t.id and k.removed_at is null
+      join customers c on c.id=k.customer_id and c.status='active' and c.birthday is not null and c.birthday_set_at<now()-interval '30 days'
       cross join lateral generate_series(t.d0,t.d0+6,interval '1 day') g
       where to_char(g,'MM-DD')=to_char(c.birthday,'MM-DD') and k.bday_year is distinct from extract(year from g)::int)
-    update cards k set bday_year=x.y from x where k.customer_id=x.customer_id and k.shop_id=x.shop_id returning x.customer_id,x.shop_id,x.n`);
-  for(const b of bd)await giveBonus(b.shop_id,b.customer_id,b.n,'birthday'); // ponytail: one by one; batch it if thousands a day
+    update cards k set bday_year=x.y from x where k.customer_id=x.customer_id and k.shop_id=x.shop_id returning x.customer_id,x.shop_id,x.n,x.kind`);
+  for(const b of bd)await(b.kind==='stamps'?giveBonus(b.shop_id,b.customer_id,b.n,'birthday'):birthdayGift(b.shop_id,b.customer_id)); // ponytail: one by one; batch it if thousands a day
   // messages for shops whose dashboard was not open today (open dashboards run msgTick on sync)
   for(const{id}of await q("select id from shops where auto_msgs<>'{}' or exists(select 1 from shop_messages m where m.shop_id=shops.id and m.status='scheduled' and m.send_at<=now())"))await msgTick(id).catch(e=>console.error('msgTick',id,e.message));
   res.json({ok:true,expired:exp.length,birthdays:bd.length});

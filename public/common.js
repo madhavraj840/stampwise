@@ -60,8 +60,9 @@ function inboxView(el,o){
   const tick=()=>{if(!el.contains($('#ibt')))return clearInterval(iv);const now=Date.now(),l=Math.max(0,exp-now),w=Math.ceil((again-now)/1e3),b=$('#again');
     $('#ibt').textContent=l?`The code works for ${Math.floor(l/6e4)}:${String(Math.floor(l/1e3)%60).padStart(2,'0')}`:'This code has expired. Ask for a new one.';
     if(!b.classList.contains('busy')){b.disabled=w>0;b.textContent=w>0?`Resend in ${w}s`:'Resend code'}},iv=setInterval(tick,1e3);tick();
-  const ok=async()=>{const c=$('#code');if(!/^\d{6}$/.test(c.value.trim()))return toast('Enter the 6-digit code from the email');
-    try{await o.verify(c.value.trim())}catch(x){toast(x.message);if(x.code==='CODE_EXPIRED')c.value=''}};
+  let busy=false;
+  const ok=async()=>{const c=$('#code');if(busy)return;if(!/^\d{6}$/.test(c.value.trim()))return toast('Enter the 6-digit code from the email');
+    busy=true;try{await o.verify(c.value.trim())}catch(x){toast(x.message);if(x.code==='CODE_EXPIRED')c.value=''}busy=false};
   $('#ok').onclick=ok;$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
   $('#code').addEventListener('input',e=>{if(/^\d{6}$/.test(e.target.value))ok()});
   $('#again').onclick=async()=>{try{const n=await o.resend();toast('New code sent');inboxView(el,{...o,t:n})}catch(x){toast(x.message)}};
@@ -99,7 +100,7 @@ const rewardImg=r=>r.img_ver?`/api/reward-img/${r.id}?v=${r.img_ver}`:'';
 const hexOk=h=>/^#[0-9a-f]{6}$/i.test(h||'');
 const stampSrc=c=>`/api/card-img/${+c.shop_id}/stamp?v=${+c.stamp_img_ver}`;
 const spots=(c,tap)=>{const mark=c.stamp_img_ver?`<img alt="" src="${stampSrc(c)}">`:glyph(c.stamp_icon||'star',18);
-  return `<div class="wc-dots" style="--n:${Math.min(c.card_size,10)}">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
+  return `${dotsTag(c.card_size)}${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
     if(rws.length&&!wait){const live=on&&rws.find(r=>c.claims.some(l=>l.reward_id===r.id)),done=on&&!live&&rws.find(r=>(c.redeemed||[]).includes(r.id)),r=live||done||rws[0],T=tap?'button':'i';
       return `<${T} class="gift${on?' on':''}${live?' gold':done?' done':''}" data-r="${r.id}" ${tap?`type="button" onclick="${tap}(${+c.shop_id},${+r.id},this)"`:'role="img"'} aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${ic('gift',16)}</${T}>`}
     return `<i role="img" class="${on?'on':''}${wait?'wait':''}" aria-label="${on?`Stamp ${n}, collected`:`Spot ${n}${wait?', waiting for approval':''}`}">${on?mark:wait?ic('hourglass',14):''}</i>`}).join('')}</div>`};
@@ -107,7 +108,7 @@ const BADGES=['silver','gold','platinum','diamond','rose','emerald'];
 // a level IS its badge: its name is the badge's name (Gold, Diamond...)
 const badgeOf=t=>BADGES.includes(t?.badge)?t.badge:'gold',bname=t=>badgeOf(t)[0].toUpperCase()+badgeOf(t).slice(1);
 // lowest level: no badge. Everyone above: "<Badge> member"
-const tierBadge=c=>c.tier?`<span class="tierbadge b-${badgeOf(c.tier)}">${ic('trophy',13)}${bname(c.tier)} member</span>`:'';
+const tierBadge=c=>c.tier?`<span class="tierbadge b-${badgeOf(c.tier)}">${bname(c.tier)} member</span>`:'';
 const stampCard=(c,name,tap)=>{const r=c.rewards.find(r=>r.stamps_required>c.stamps)||c.rewards[c.rewards.length-1];
   return swCard({type:'stamp',shop:c.name,name,color:hexOk(c.card_head_color)?c.card_head_color:'',logo:c.logo_ver?`/api/logo/${+c.shop_id}?v=${+c.logo_ver}`:'',
     bg:c.card_body_ver?`/api/card-img/${+c.shop_id}/body?v=${+c.card_body_ver}`:'',kv:`${Math.min(c.stamps,c.card_size)} / ${c.card_size}`,foot:r?r.title:'',badge:tierBadge(c),body:spots(c,tap)})};
@@ -117,11 +118,13 @@ function glowSlot(b){if(!b)return;b.classList.remove('glow');void b.offsetWidth;
 /* ---- storage that never throws (private mode, blocked site data): the app works without it, just slower ---- */
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const loadScript=src=>loadScript[src]||(loadScript[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete loadScript[src];s.remove();no(new Error('Could not load. Check your internet and try again.'))};document.head.append(s)}));
-/* ---- confirm in our own sheet instead of the browser's confirm() box. Resolves true/false ---- */
-function ask(title,body,ok='Confirm',danger){return new Promise(res=>{
-  sheet(`<h2 style="margin:0 0 10px">${esc(title)}</h2>${body?`<p class="mu" style="margin-bottom:18px">${esc(body)}</p>`:''}<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ${danger?'red':''}" id="askok">${esc(ok)}</button><button class="btn line" id="askno">Cancel</button></div>`,1);
-  const done=v=>{closeSheet();res(v)};$('#askok').onclick=()=>done(true);$('#askno').onclick=()=>done(false);
-  const bg=$('#sheet');bg.onclick=e=>{if(e.target===bg)done(false)};bg.querySelector('.x').onclick=()=>done(false);$('#askok').focus()})}
+/* ---- confirm in our own sheet instead of the browser's confirm() box. Resolves true/false.
+   danger: a sharp red button. wait (seconds): big deletes keep the button off for a few seconds, so a fast double tap never deletes ---- */
+function ask(title,body,ok='Confirm',danger,wait=0){return new Promise(res=>{
+  sheet(`<h2 style="margin:0 0 10px">${esc(title)}</h2>${body?`<p class="mu" style="margin-bottom:18px">${esc(body)}</p>`:''}<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ${danger?'red del':''}" id="askok" ${wait?'disabled':''}>${esc(ok)}${wait?` (${wait})`:''}</button><button class="btn line" id="askno">Cancel</button></div>`,1);
+  const b=$('#askok');let n=wait,t=wait&&setInterval(()=>{n--;if(!b.isConnected)return clearInterval(t);if(n>0)b.textContent=`${ok} (${n})`;else{clearInterval(t);b.disabled=false;b.textContent=ok}},1e3);
+  const done=v=>{clearInterval(t);closeSheet();res(v)};b.onclick=()=>done(true);$('#askno').onclick=()=>done(false);
+  const bg=$('#sheet');bg.onclick=e=>{if(e.target===bg)done(false)};bg.querySelector('.x').onclick=()=>done(false);(wait?$('#askno'):b).focus()})}
 /* ---- QR drawing (vendored qrcode-generator, loaded only when a QR is shown) ---- */
 async function qrSvg(text,px=240){await loadScript('/vendor/qrcode-generator-1.4.4.js');const q=qrcode(0,'M');q.addData(text);q.make();
   const n=q.getModuleCount(),m=2,c=n+m*2;let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x+m} ${y+m}h1v1h-1z`;
