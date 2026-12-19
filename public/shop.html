@@ -1060,7 +1060,7 @@ async function boot(){
   const rl=location.hash.match(/^#reset=([\w-]+\.[\w-]+)$/);if(rl){history.replaceState(null,'','/shop');store.del(CACHE);return resetView(rl[1])}
   const c=store.get(CACHE);
   if(c?.me){D={me:c.me,rewards:c.rewards,tiers:c.tiers||[],pending:[],cust:new Map(c.cust.map(x=>[x.id,x])),claims:new Map(c.claims.map(x=>[x.id,x])),c:c.c,l:c.l};if(PATH==='/counter')tab='approvals';paint()}else app.innerHTML=loadingView('Loading your dashboard…'); // instant first paint
-  try{await sync(true)}catch(e){if(e.status===401||!D){store.del(CACHE);return authView()}return toast('Offline: showing saved data')}
+  try{await sync(true)}catch(e){if(e.status===401||!D){store.del(CACHE);if(e.status!==401)toast(e.message||'Could not load your shop. Please try again.');return authView()}return toast('Offline: showing saved data')}
   if(PATH==='/login'||STAFFP)history.replaceState(null,'',D.me.staff?'/counter':'/shop');
   if(PATH==='/counter'||D.me.staff)tab='approvals';
   paint(true);live();enableAlerts(true);studioPics();
