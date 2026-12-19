@@ -9,21 +9,22 @@ const like=s=>'%'+s.replace(/[\\%_]/g,'\\$&')+'%';
 const page=async(q,sql,params,offset)=>{const rows=await q(sql+` limit ${LIMIT+1} offset ${+offset||0}`,params);return{rows:rows.slice(0,LIMIT),more:rows.length>LIMIT}};
 const need=(rows,msg='Nothing changed: it was already handled or no longer exists')=>{if(!rows.length)throw Object.assign(new Error(msg),{status:409});return rows[0]};
 
-// the plan a shop has right now (same rule as the app: paid plan while paid, Growth in the trial, else Starter)
-const PLAN_NOW=`case when s.paid_until>now() and s.plan<>'starter' then s.plan when s.trial_ends>now() then 'growth (trial)' else 'starter' end plan_now`;
+// the plan a shop has right now (same rule as planOf in app.js: paid plan while paid, Starter in the free trial, else locked until it pays)
+const PLAN_NOW=`case when s.paid_until>now() then s.plan when s.trial_ends>now() then 'starter (trial)' else 'locked' end plan_now`;
 const shops={
   label:'Shops',
   cols:[['id','ID','num'],['name','Shop'],['email','Email'],['phone','Phone'],['code','Code','mono'],['status','Status','tag'],['plan_now','Plan','tag'],['customers','Customers','num'],['last_active','Last stamp','date'],['created_at','Joined','date']],
-  filters:[['','All'],['active','Active'],['suspended','Suspended'],['paused','Paused'],['auto','Auto-approve on']],
+  filters:[['','All'],['active','Active'],['suspended','Suspended'],['paused','Paused'],['nocard','No card'],['locked','Locked (trial over)'],['auto','Auto-approve on']],
   list:(q,{search,filter,offset})=>page(q,`select s.id,s.name,s.email,s.phone,s.code,
-      case when s.status<>'active' then s.status when s.paused then 'paused' else 'active' end status,${PLAN_NOW},
+      case when s.status<>'active' then s.status when s.card_removed_at is not null then 'no card' when s.paused then 'paused' else 'active' end status,${PLAN_NOW},
       (select count(*) from cards k where k.shop_id=s.id and k.removed_at is null)::int customers,
       (select max(day) from shop_days d where d.shop_id=s.id and d.stamps>0) last_active,s.created_at
     from shops s where ($1='' or s.name ilike $2 or s.email ilike $2 or s.phone like $2 or s.code=upper($1) or s.id::text=$1)
-      and ($3='' or s.status=$3 or ($3='paused' and s.paused) or ($3='auto' and s.auto_approve)) order by s.id desc`,[search,like(search),filter],offset),
+      and ($3='' or s.status=$3 or ($3='paused' and s.paused and s.card_removed_at is null) or ($3='nocard' and s.card_removed_at is not null)
+        or ($3='locked' and s.trial_ends<=now() and (s.paid_until is null or s.paid_until<=now())) or ($3='auto' and s.auto_approve)) order by s.id desc`,[search,like(search),filter],offset),
   // read-only "view as shop": everything the shop sees, without creating a shop session
   async get(q,id){
-    const[s]=await q(`select id,name,slug,code,email,phone,address,hours,plan,trial_ends,paid_until,${PLAN_NOW.replace(/s\./g,'')},country,status,status_reason,paused,auto_approve,multi_per_day,card_size,stamp_icon,stamp_color,card_head_color,review_url,instagram,whatsapp,created_at,
+    const[s]=await q(`select id,name,slug,code,email,phone,address,hours,plan,trial_ends,paid_until,${PLAN_NOW.replace(/s\./g,'')},country,status,status_reason,paused,card_removed_at,card_type,card_cfg,auto_approve,multi_per_day,card_size,stamp_icon,card_head_color,paddle_sub,review_url,instagram,whatsapp,created_at,
       (select coalesce(sum(spend),0) from cards k where k.shop_id=$1 and k.removed_at is null)::bigint total_spend_logged,
       (select count(*) from reward_tiers t where t.shop_id=$1)::int levels,wa_templates is not null custom_whatsapp_templates,
       (select count(*) from cards k where k.shop_id=$1 and k.removed_at is null)::int customers,
@@ -38,9 +39,9 @@ const shops={
       q('select ref,status,requested_at,resolved_at from password_resets where shop_id=$1 order by id desc limit 10',[id]),
       q('select initcap(t.badge) name,t.min_spend,t.badge,(select count(*) from cards k where k.shop_id=$1 and k.removed_at is null and k.spend>=t.min_spend)::int customers_at_or_above from reward_tiers t where t.shop_id=$1 order by t.min_spend',[id]),
       q('select p.created_at,p.amount,c.id customer_id,c.name from purchases p left join customers c on c.id=p.customer_id where p.shop_id=$1 order by p.id desc limit 50',[id]),
-      q('select logo_ver,card_head_ver,card_body_ver,wa_templates from shops where id=$1',[id])]);
+      q('select logo_ver,stamp_img_ver,card_body_ver,wa_templates from shops where id=$1',[id])]);
     // every picture customers see, as links to the live site, so an admin can check them
-    const pics=[['Logo',look.logo_ver&&`/api/logo/${id}?v=${look.logo_ver}`],['Card header',look.card_head_ver&&`/api/card-img/${id}/head?v=${look.card_head_ver}`],['Card background',look.card_body_ver&&`/api/card-img/${id}/body?v=${look.card_body_ver}`],
+    const pics=[['Logo',look.logo_ver&&`/api/logo/${id}?v=${look.logo_ver}`],['Stamp picture',look.stamp_img_ver&&`/api/card-img/${id}/stamp?v=${look.stamp_img_ver}`],['Card background',look.card_body_ver&&`/api/card-img/${id}/body?v=${look.card_body_ver}`],
       ...rewards.filter(r=>r.picture).map(r=>['Reward: '+r.title,r.picture])].filter(p=>p[1]).map(([what,url])=>({what,url}));
     reqs.forEach(r=>r.phone=mask(r.phone));
     return{title:s.name,row:s,fields:s,sections:[
@@ -62,15 +63,16 @@ const shops={
     logout_all:{label:'Log out all devices',role:'support',reason:1,
       run:async(q,id)=>need(await q('update shops set token_ver=token_ver+1 where id=$1 returning id',[id]))},
     // moderation: an inappropriate logo, card or reward picture. The shop can upload again, so suspend repeat offenders
-    remove_pictures:{label:'Remove all pictures (logo, card, rewards)',role:'support',danger:1,reason:1,
+    remove_pictures:{label:'Remove all pictures (logo, stamp, card, rewards)',role:'support',danger:1,reason:1,
       run:async(q,id)=>need(await q(`with a as(delete from shop_logos where shop_id=$1),b as(delete from shop_card_images where shop_id=$1),
         c as(delete from reward_images i using rewards w where w.id=i.reward_id and w.shop_id=$1),d as(update rewards set img_ver=0 where shop_id=$1 and img_ver>0)
-        update shops set logo_ver=0,card_head_ver=0,card_body_ver=0 where id=$1 returning id`,[id]))},
-    // a manual payment (or a free plan): plan + months, added after any time already paid. "growth 12" = a year of Growth
-    set_plan:{label:'Set plan (manual payment)',role:'owner',reason:1,input:{label:'Plan and months, e.g. growth 12 (starter 0 = end the paid plan now)',pattern:'^(starter|growth|premium) (0|[1-9][0-9]?|1[0-9]{2})$'},
+        update shops set logo_ver=0,card_head_ver=0,card_body_ver=0,stamp_img_ver=0 where id=$1 returning id`,[id]))},
+    // a manual payment (or a free plan): plan + months, added after any time already paid. "growth 12" = a year of Growth.
+    // A shop paying through Paddle (paddle_sub set) gets its plan back from Paddle on the next renewal, so change those in Paddle instead
+    set_plan:{label:'Set plan (manual payment)',role:'owner',reason:1,input:{label:'Plan and months, e.g. growth 12 (0 months = end the paid plan now; after the trial the shop is locked)',pattern:'^(starter|growth|premium) (0|[1-9][0-9]?|1[0-9]{2})$'},
       run:async(q,id,{value})=>{const[p,n]=value.split(' ');return need(await q(`update shops set plan=$2,paid_until=case when $3::int=0 then null
         else greatest(coalesce(paid_until,now()),now())+make_interval(months=>$3::int) end where id=$1 returning id,plan,paid_until`,[id,p,+n]))}},
-    extend_trial:{label:'Extend Growth trial',role:'support',reason:1,input:{label:'Days to add (1 to 60)',pattern:'^([1-9]|[1-5][0-9]|60)$'},
+    extend_trial:{label:'Extend free trial',role:'support',reason:1,input:{label:'Days to add (1 to 60)',pattern:'^([1-9]|[1-5][0-9]|60)$'},
       run:async(q,id,{value})=>need(await q('update shops set trial_ends=greatest(trial_ends,now())+make_interval(days=>$2::int) where id=$1 returning id,trial_ends',[id,+value]))},
   }};
 
@@ -145,7 +147,8 @@ module.exports={
   entities:{shops,customers,resets,prices},
   async stats(q){
     const[[t],days,top,flags]=await Promise.all([
-      q(`select (select count(*) from shops)::int shops,(select count(*) from shops where status='suspended')::int suspended,(select count(*) from shops where paused)::int paused,
+      q(`select (select count(*) from shops)::int shops,(select count(*) from shops where status='suspended')::int suspended,(select count(*) from shops where paused)::int paused,(select count(*) from shops where card_removed_at is not null)::int no_card,
+        (select count(*) from shops where trial_ends<=now() and (paid_until is null or paid_until<=now()))::int locked,
         (select count(*) from customers where status='active')::int customers,(select count(*) from cards where removed_at is null)::int cards,
         (select count(*) from password_resets where status='pending')::int resets,
         (select count(distinct shop_id) from shop_days where day>current_date-7 and stamps>0)::int active7,
