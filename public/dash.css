@@ -387,3 +387,4 @@ td small.bdt{color:#8A5A00;font-weight:650;display:flex;align-items:center;gap:4
 .bdbox{background:color-mix(in srgb,#E8A317 10%,transparent);border-radius:8px;padding:8px}
 @media (prefers-reduced-motion:reduce){tr.bday{animation:none;outline-color:#E8A317}}
 #kqr svg{display:block;width:100%;height:auto}
+.tour-pt{outline:3px solid var(--hi)!important;outline-offset:3px;border-radius:8px}

@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><title>Stampwise · Shop</title><meta name="theme-color" content="#0D1117">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/dash.css?v=20261219g"></head>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/dash.css?v=20261219h"></head>
 <body><div id="app"></div>
-<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261219g"></script><script src="/cards.js?v=20261219g"></script><script src="/plans.js?v=20261219c"></script>
+<script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261219h"></script><script src="/cards.js?v=20261219h"></script><script src="/plans.js?v=20261219c"></script>
 <script>
 /* The shop dashboard, Design D (public/preview/dash/d.html is the approved look). One page: sidebar on laptops, bottom bar on phones.
    Pages are keys of V; go(k) opens one. All data comes from sync() and lives in D. */
@@ -185,7 +185,7 @@ const tog=o=>{const m=$('#msheet'),s=$('#scrim'),was=m.classList.contains('open'
 function roll(el,from,to){if(from==null||from===to||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const d=parseFloat(to)>=parseFloat(from)?1:-1,o=String(from).padStart(to.length);
   el.innerHTML=`<span class="vh">${esc(to)}</span><span class="rl" aria-hidden="true">${[...to].map((c,i)=>c===o[o.length-to.length+i]?esc(c):`<span class="dg" style="--d:${d}">${esc(c)}</span>`).join('')}</span>`}
 function go(k){if(k==='winners'){KTAB=2;k='approvals'}if(k==='rewards'||k==='preview'){CT=k==='rewards'?'rewards':'look';k='cards'}
-  if(k!==tab&&tab==='approvals')camStop();tab=k;if(k!=='customers'){CSEL=null;document.body.classList.remove('pv')}tog(false);closeSheet();paint();scrollTo(0,0)}
+  if(k!==tab&&tab==='approvals')camStop();tab=k;if(k!=='customers'){CSEL=null;document.body.classList.remove('pv')}tog(false);closeSheet();tourOff();paint();scrollTo(0,0);maybePage(k)}
 addEventListener('popstate',()=>{if(!D?.me)return;const k=location.pathname==='/counter';if(k!==(tab==='approvals')){tab=k?'approvals':'overview';paint()}});
 function paint(force){
   if(!D?.me)return;if(!$('#view'))mount();const m=D.me;trialEnded();
@@ -386,7 +386,7 @@ function customers(){const n=[...D.cust.values()].filter(c=>!c.removed).length;
 /* birthdays: age, "today" in the shop's time zone, and a short line the shop reads at a glance */
 const ageOn=(b,day)=>{const[y,m,d]=b.split('-').map(Number),[Y,M,D2]=day.split('-').map(Number);return Y-y-((M<m||M===m&&D2<d)?1:0)};
 const bdToday=c=>!!c.birthday&&c.birthday.slice(5)===istDay().slice(5);
-const bdShort=b=>new Date(b+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const bdShort=b=>new Date(b+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 const bdLine=c=>!c.birthday?'':bdToday(c)?`Birthday today · Turns ${ageOn(c.birthday,istDay())}`:`${bdShort(c.birthday)} · Age ${ageOn(c.birthday,istDay())}`;
 const meter=c=>{if(!isStamp())return `<small class="num" style="display:inline">${esc(cval(c))}</small>`;const N=D.me.card_size,w=waitMap.get(c.id);
   return w?`<span class="pill gold">${ic('gift',14)}Reward ready</span>`:`<span class="meter"><span><i style="width:${Math.min(100,c.stamps/N*100)}%"></i></span><small class="num" style="display:inline">${c.stamps}/${N}</small></span>`};
@@ -895,7 +895,7 @@ addEventListener('resize',()=>{const f=$('#pstp iframe');if(f)f.style.transform=
 function posterHtml(m,qr){const host=location.host,hd=m.name.length>22?'26pt':m.name.length>12?'32pt':'40pt',nm=m.name.length>26?'24pt':m.name.length>16?'32pt':'40pt',
   contact=[m.address,m.instagram&&'@'+m.instagram,m.phone].filter(Boolean).map(esc).join('  ·  ');
   return `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(m.name)} · poster</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261219g">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="/theme.css?v=20261217r"><link rel="stylesheet" href="/app.css?v=20261219h">
 <style>
 @page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#0d0d10}
 body{display:grid;place-items:center;padding:12px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1011,23 +1011,6 @@ async function studioPics(){const s=store.get('studio');if(!s||D.me.staff)return
 /* ---------- pages ---------- */
 const V={overview,approvals,customers,notify,posters,reviews,referrals,cards,levels,team,plan,settings};
 
-/* ---------- "How does this work?": what the page is for, then what each button on it does ---------- */
-const HELP={
- overview:['Home','Your day at a glance.',[['Setup steps','The five things that get your card working. They go away once all five are done; Skip hides them early.'],['Waiting at the counter','Stamp requests from customers. Approve or decline them here, or open the counter.'],['The numbers','Today compared with the same day last week. "Coming back" is the share of this week\u2019s visits from people who had been before.'],['Latest','The last stamps, rewards and sign-ups, newest first.']]],
- approvals:['The counter','Where stamps and rewards are given. Keep it open on the shop phone or tablet.',[['Requests','Customers tap "Request a stamp" on their phone after they buy. Each request waits here and rings. Approve adds the stamp; Decline closes it. Approve all clears the list in one go.'],['Camera','Scan the QR on the customer\u2019s phone. No camera? Find them by phone number instead.'],['Log bill','Type the bill before giving the stamp. It counts towards customer levels and, if you set it, towards stamps per amount spent.'],['The big button','Does the right thing: adds a stamp, or gives the reward when the card is full. For other card types it shows that card\u2019s actions, like add points or use a visit.'],['Rewards','Everyone with a reward waiting. Give reward marks it as used.'],['Undo','Every action shows an Undo bar for 3 seconds. Nothing is sent until the bar runs out, except approvals, which are taken back on the server.']]],
- customers:['Customers','Everyone who has your card.',[['Filters','Reward waiting, close to a reward, haven\u2019t been back, new, regulars and birthdays this month.'],['A person','Tap someone to see their card on the right (on a phone, it opens full screen).'],['Stamp or reward button','Adds a stamp, or gives the reward when their card is full.'],['Remove a stamp','Takes one stamp off, with a reason, in case of a mistake.'],['Log bill','Adds a bill to their total spend. Total spend sets their level.'],['Note','Only you and your staff see it.'],['WhatsApp','Opens WhatsApp with a ready message. Edit the messages with Edit messages.'],['Add customers','Add one person, or import a list from another loyalty app or a spreadsheet.'],['Download','All customers as a CSV file.']]],
- notify:['Messages','Send a note to your customers\u2019 phones.',[['1. What to say','Write up to 240 characters, or tap a template to start. Edit templates changes the template buttons.'],['2. Who gets it','Everyone, people who haven\u2019t been back, people close to a reward, new customers, regulars, or people you choose yourself.'],['3. When','Now, or a day and time later. Planned messages can be cancelled until they go out.'],['Sent and planned','What went out and how many phones it reached.'],['Automatic','Messages that go out by themselves at the right moment: welcome, win-back, close to a reward, unused reward and birthday. Edit changes the words; the switch turns each one on or off.'],['Who can get them','Only customers who allowed notifications and agreed to offers.']]],
- posters:['Posters','Print a poster for the counter so new customers can scan and join.',[['Design','Pick one of five designs. The preview shows the real page.'],['Print or save as PDF','Opens the poster in a new window and the print dialog. Pick "Save as PDF" to keep a file.'],['Download picture','The story design is a picture for Instagram or WhatsApp status.'],['QR code only','Your QR and link, to copy or download. They never change, so printed posters keep working.']]],
- reviews:['Google reviews','Turn happy customers into Google reviews.',[['Review link','Paste the link from Google Business Profile once. Customers then see "Review us on Google" on your card.'],['Test the link','Opens your link so you can check it lands on your review page.']]],
- referrals:['Referrals','Customers bring friends.',[['Invite a friend','The switch shows an invite button with a personal link on every card.'],['Bonus for the customer','Stamps the customer gets when their friend\u2019s first stamp is approved.'],['Most friends per customer','Stops one person filling their card with invites.'],['Who invites the most','Your best inviters, and how many of their friends came in.']]],
- cards:['Cards','What your customers collect.',[['Card type','Stamp card, points, levels, prepaid, membership, visit pack or coupon. Each changes what customers see and what staff do at the counter.'],['Rewards and rules','Tap a stamp spot on the card to add or change its reward. Rules set one stamp per visit or per amount spent, expiry, one stamp a day, scan-abuse blocking, and welcome and birthday stamps.'],['Look','Header and stamp colours, the stamp design, your logo, your own stamp picture and a background.'],['On their phone','The card exactly as customers see it, and the Google Wallet pass beside it. Changes show straight away.']]],
- levels:['Customer levels','Better rewards for people who spend more.',[['Levels','Each level starts at a total spend. Spend comes from the bills logged at the counter.'],['Add a level','Pick a badge name and the spend it starts at. You can give the level its own reward straight away.'],['Edit','Change the name or amount, or remove the level. Customers move up or down at once.'],['What customers see','Their level as a badge on their card, never the amounts.']]],
- team:['Team','Each person has their own login, so you see who gave each stamp.',[['Add someone','Name, email, a password you give them, and a role. They log in at /staff.'],['Roles','Counter only: give stamps and rewards. Counter and customers: also see your customer list, notes and bills.'],['Edit','Change the role, set a new password, or turn their access off.']]],
- plan:['Plan & billing','Your trial includes every Starter feature.',[['Plans','Prices a month, tax included. Pick one before the trial ends to keep your dashboard open; customers keep their cards either way.'],['Show prices in','See the prices in another currency. Checkout charges in your local currency.'],['Manage subscription','Cancel, change your card or download invoices.']]],
- settings:['Settings','Your shop, your program and your account.',[['Shop','Name, logo, address, contact buttons, map pin, country, currency, time zone, and your sign-up link and QR.'],['Pause the program','Stops stamps and rewards until you resume. Nothing is lost.'],['Stamp rules','Opens Cards, then Rewards and rules.'],['Alerts on this device','A ring for new stamp requests, even with the tab in the background.'],['Appearance','Light, dark, or the same as this device.'],['Account','Email, password, signing out other devices, your data, help, and deleting the shop.']]]};
-function help(k){k=HELP[k]?k:HELP[tab]?tab:'overview';const [t,p,L]=HELP[k];
-  sheet(`<h2>${t}</h2><p class="hint">${p}</p><div class="hl">${L.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('')}</div>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px">${D.me.staff||D.me.locked?'':`<button class="btn sm ln" onclick="closeSheet();tour(0)">Take the quick tour</button>`}<button class="btn sm q" onclick="helpForm()">${ic('mail',18)}Still stuck? Write to us</button></div>`)}
 /* Need help: the shop describes the problem, we write the email (with the shop's details) and it is sent from their own mail */
 const HELPT=['Setting up my card','Plans and payments','Staff and the counter','Customers and stamps','Something is not working','Something else'];
 function helpForm(){sheet(`<h2>Write to us</h2><p class="hint" style="margin-bottom:6px">Tell us what happened. We write the email for you: send it from your own email and we reply within one working day.</p>
@@ -1059,19 +1042,127 @@ const TOUR=[[null,'Welcome to your dashboard','A quick look at every part, so yo
  ['settings','Settings','Shop details, the pause switch, alerts, dark mode and your account.'],
  ['#topq','Find anyone','Type a name or phone number and press Enter. Press / on a keyboard to jump here.'],
  ['.side .shop','Your shop','Your logo, shop name and current plan. Tap it for Settings.'],
- ['.side a[href="#help"]','Help on every page','"How does this work?" at the top of each page explains every button on it. This tour lives in Help too.']];
+ ['.side a[href="#help"]','Help on every page','"How does this work?" at the top of each page walks you through that page, part by part. Each page also shows its tour the first time you open it.']];
 const tourKey=()=>'tour'+D.me.id;
-function tour(i){document.querySelectorAll('.tour').forEach(e=>e.remove());document.querySelectorAll('.tour-on').forEach(e=>e.classList.remove('tour-on'));
-  if(i>=TOUR.length||i<0){store.set(tourKey(),1);return}
-  const [k,t,p]=TOUR[i],ph=innerWidth<900,
-    sel=!k?null:k[0]==='#'||k[0]==='.'?k:ph?`#tabbar a[href="#${k}"]`:`.side a[data-k="${k}"]`,
-    a=sel&&($(sel)||(ph&&!/^[#.]/.test(k)&&k!=='approvals'?$('#tabbar button'):ph&&k==='approvals'?$('#tabbar .fab'):null)),vis=a&&a.getClientRects().length;
-  document.body.insertAdjacentHTML('beforeend',`<div class="tour${!vis||ph||k==='#topq'?' nb':''}" role="dialog" aria-label="Quick tour" aria-live="polite"><small>${i+1} of ${TOUR.length}</small><b>${t}</b><p>${p}</p><div class="tb"><button onclick="tour(99)">${i?'Skip tour':'Not now'}</button><span style="display:flex;gap:6px">${i?`<button onclick="tour(${i-1})">Back</button>`:''}<button class="n" onclick="tour(${i+1})">${i+1<TOUR.length?i?'Next':'Start':'Done'}</button></span></div></div>`);
-  const el=$('.tour');if(vis){a.classList.add('tour-on');const r=a.getBoundingClientRect();
-    if(!ph){if(k==='#topq'){el.style.left=r.left+'px';el.style.top=(r.bottom+12)+'px'}else el.style.top=Math.min(innerHeight-el.offsetHeight-16,Math.max(16,r.top-14))+'px'}}
+let TL=TOUR;
+const tourOff=()=>{document.querySelectorAll('.tour').forEach(e=>e.remove());document.querySelectorAll('.tour-on,.tour-pt').forEach(e=>e.classList.remove('tour-on','tour-pt'));document.body.style.paddingBottom=''};
+function tour(i,L=TL,d=1){tourOff();TL=L;
+  if(i>=L.length||i<0){if(L===TOUR){store.set(tourKey(),1);maybePage(tab)}return}
+  const ph=innerWidth<900,main=L===TOUR,[k,t,p,pre]=L[i];let a,vis;
+  if(main){const sel=!k?null:k[0]==='#'||k[0]==='.'?k:ph?`#tabbar a[href="#${k}"]`:`.side a[data-k="${k}"]`;
+    a=sel&&($(sel)||(ph&&!/^[#.]/.test(k)&&k!=='approvals'?$('#tabbar button'):ph&&k==='approvals'?$('#tabbar .fab'):null))}
+  else{try{pre&&pre()}catch(e){}a=typeof k==='function'?k():k&&$(k)}
+  vis=a&&a.getClientRects().length;
+  if(!main&&k&&!vis)return tour(i+d,L,d); // that part is not on this page right now: skip it
+  document.body.insertAdjacentHTML('beforeend',`<div class="tour${!main||!vis||ph||k==='#topq'?' nb':''}" role="dialog" aria-label="${main?'Quick tour':'Page tour'}" aria-live="polite"><small>${i+1} of ${L.length}</small><b>${t}</b><p>${p}</p><div class="tb"><button onclick="tour(99)">${i?'Skip tour':'Not now'}</button><span style="display:flex;gap:6px">${i?`<button onclick="tour(${i-1},TL,-1)">Back</button>`:''}<button class="n" onclick="tour(${i+1})">${i+1<L.length?i||!main?'Next':'Start':'Done'}</button></span></div></div>`);
+  const el=$('.tour');
+  if(main){if(vis){a.classList.add('tour-on');const r=a.getBoundingClientRect();
+      if(!ph){if(k==='#topq'){el.style.left=r.left+'px';el.style.top=(r.bottom+12)+'px'}else el.style.top=Math.min(innerHeight-el.offsetHeight-16,Math.max(16,r.top-14))+'px'}}
+    else if(!ph){el.style.left='50%';el.style.top='30%';el.style.transform='translateX(-50%)'}}
+  else if(vis){a.classList.add('tour-pt');if(ph)document.body.style.paddingBottom='60vh'; // room to scroll the last parts of a page above the card
+    // put the part in view, then the card under it (or above it when there is no room). Phones: the card sits at the bottom, the part above it
+    const h=el.offsetHeight,room=ph?innerHeight-h-130:innerHeight;let r=a.getBoundingClientRect();
+    if(r.top<70||r.top+Math.min(r.height,room-90)>room)scrollBy(0,r.top-(ph?70:Math.max(80,(innerHeight-r.height-h)/2)));
+    r=a.getBoundingClientRect();
+    if(!ph){const w=el.offsetWidth,X=x=>Math.min(innerWidth-w-16,Math.max(16,x)),Y=y=>Math.min(innerHeight-h-16,Math.max(16,y)),
+        at=[r.bottom+14+h<=innerHeight&&[X(r.left),r.bottom+14],r.top-h-14>=0&&[X(r.left),r.top-h-14],
+          r.right+14+w<=innerWidth&&[r.right+14,Y(r.top)],r.left-14-w>=0&&[r.left-14-w,Y(r.top)]].find(Boolean)||[innerWidth-w-16,r.top>innerHeight/2?16:innerHeight-h-16];
+      el.style.left=at[0]+'px';el.style.top=at[1]+'px'}}
   else if(!ph){el.style.left='50%';el.style.top='30%';el.style.transform='translateX(-50%)'}
   el.querySelector('.n').focus({preventScroll:true})}
-function maybeTour(){const m=D.me;if(m.staff||m.locked||(m.legal_ver&&m.agreed_ver!==m.legal_ver)||store.get(tourKey())||$('.tour'))return;setTimeout(()=>{if(!$('#sheet')&&!$('.tour'))tour(0)},600)}
+function maybeTour(){const m=D.me;if(m.staff||m.locked||(m.legal_ver&&m.agreed_ver!==m.legal_ver)||$('.tour'))return;if(store.get(tourKey()))return maybePage(tab);setTimeout(()=>{if(!$('#sheet')&&!$('.tour'))tour(0,TOUR)},600)}
+/* ---------- page tours: "How does this work?" walks through the page itself, one part at a time.
+   Each step: [element (selector or function), title, text, optional action that opens the right sub-tab first].
+   Missing parts (another card type, an empty list, a phone layout) are skipped ---------- */
+const subt=t=>[...document.querySelectorAll('.tabs button')].find(b=>b.textContent.trim().startsWith(t))?.click(),
+  ktab=n=>document.querySelectorAll('#ktabs button')[n]?.click(),
+  pick1=()=>{if(innerWidth>=900&&!CSEL){const r=$('#ctab tbody tr');r&&r.click()}},
+  setN=n=>()=>[...document.querySelectorAll('#view .set')][n];
+const PT={
+ overview:[['.stepbar','Set up your shop','Five steps that get your card working. Tap the button on the step to do it now. The bar goes away once all five are done; "Skip for now" hides a step.'],
+  ['#ovnums','Today\u2019s numbers','Stamps, new customers and rewards today, compared with the same day last week. "Coming back" is the share of visits from people who had been before.'],
+  ['.g2','Waiting and rewards','Left: stamp requests waiting for you. Right: rewards customers have earned but not collected. Tap Give when they claim it.'],
+  ['#feed','Latest','The last stamps, rewards and sign-ups, newest first.']],
+ approvals:[['#ktabs','Four tabs','Requests, Camera, Rewards and Shop QR. Keep this page open on the shop phone or tablet.',()=>ktab(0)],
+  ['#kp0','Requests','A customer taps "Request a stamp" after they buy, and it rings here. Type the bill if you want it counted, add their birthday if it is missing (optional), then Approve. Decline closes it.',()=>ktab(0)],
+  ['#vf','Camera','Tap Start camera and point it at the QR on the customer\u2019s phone. Their card opens with a big button to give the stamp or reward.',()=>ktab(1)],
+  ['.cam .alt','No phone with them?','Find the customer by phone number instead.',()=>ktab(1)],
+  ['#kp2','Rewards to give','Customers whose card is full. Tap Give when you hand the reward over.',()=>ktab(2)],
+  ['#kqr','Shop QR','Your shop\u2019s own QR. A new customer scans it to get your card; a customer who already has it sends you a stamp request.',()=>ktab(3)],
+  [null,'That\u2019s the counter','Requests is open again, ready for the next customer.',()=>ktab(0)]],
+ customers:[['#cq','Find someone','Type a name or phone number.'],
+  ['#cseg','Filters','Reward ready, close to a reward, not back in 30 days, new, regulars and birthdays this month.'],
+  ['#ctab','Everyone with your card','A gold edge means a reward is waiting. A glowing gold row means it is their birthday today. Tap a person to open their card.'],
+  ['.prof .wc','Their card','Exactly what the customer sees on their phone.',pick1],
+  ['.prof .btn.wide','Stamp or reward','Adds a stamp, or gives the reward when their card is full.'],
+  ['.prof button[onclick*="pbill"]','Log bill','Adds a bill to their total spend. Total spend sets their customer level.'],
+  ['.prof button[onclick^="wa("]','WhatsApp','Opens WhatsApp with a ready message to this customer.'],
+  [()=>$('.prof button[onclick^="saveNote"]')?.parentElement,'Note','Only you and your staff see it.'],
+  ['.prof button[onclick^="remStamp"]','Remove a stamp','Takes one stamp off, with a reason, if it was a mistake.'],
+  [()=>[...document.querySelectorAll('button[onclick^="addCust"]')].find(b=>b.getClientRects().length)?.parentElement,'Add, import or export','Add a customer by hand, import a list, or download everyone as a spreadsheet.']],
+ notify:[['#ntchips','1. What to say','Tap a template to start, or write your own below. Up to 240 characters.',()=>subt('Send')],
+  ['#ntaud','2. Who gets it','Everyone, people who haven\u2019t been back, people close to a reward, new customers, regulars, or people you pick.'],
+  ['.when','3. When','Now, or a day and time later. A planned message can be cancelled until it goes out.'],
+  ['#nsend','Send','Shows how many people it reaches and how many messages you have left this week.'],
+  ['.lockw','What they see','The message as it appears on their phone\u2019s lock screen.'],
+  ['#ntlist','Sent and planned','What went out and how many phones it reached.'],
+  ['#autol','Automatic messages','These go out by themselves at the right moment: welcome, win-back, close to a reward, unused reward and birthday. Tap Edit to change the words or switch one off.',()=>subt('Automatic')],
+  [null,'That\u2019s Messages','Back to writing a message.',()=>subt('Send')]],
+ posters:[['.sizes','Pick a design','Five designs: four to print and one Story picture for Instagram or WhatsApp status.'],
+  ['.prevw','Preview','The real poster with your QR, name and best reward.'],
+  ['button[onclick^="printPoster"]','Print or save as PDF','Opens the print window. Pick "Save as PDF" to keep a file.'],
+  ['button[onclick^="drawerQR"]','QR code only','Your QR and link to copy or download. They never change, so printed posters keep working.']],
+ reviews:[['#g1','Your review link','Paste the link from your Google Business Profile ("Ask for reviews") and tap Save.'],
+  ['#view .set','What customers see','With a link saved, customers see "Review us on Google" on your card after a stamp.']],
+ referrals:[['#rfk','Results','Friends who joined through an invite, and the bonus stamps given.'],
+  ['.flow','How it works','The customer shares their link, the friend gets your card, and once the friend\u2019s first stamp is approved the customer gets a bonus.'],
+  ['#view .set','Invite a friend','Switch it on to show an invite button on every card.'],
+  ['#rfn','Bonus','Stamps the customer gets for each friend who comes in.'],
+  ['#rfmax','Limit','The most friends one customer can be rewarded for, so nobody fills a card with invites.'],
+  ['#rftop','Top inviters','Your best inviters and how many of their friends came in.']],
+ cards:[['.mycards','Your cards','The card customers collect now. Remove card takes it away.',()=>subt('Card type')],
+  ['.tabs','Three tabs','Card type, Rewards and rules, and Look.'],
+  ['.types','Card type','Stamp card, points, levels, prepaid, membership, visit pack or coupon. Pick one, then Save card type.'],
+  ['.prevw','On their phone','The card exactly as customers see it, plus the Google Wallet pass. Changes show straight away.'],
+  ['#rwc','Tap a stamp spot','Tap any spot on the card to put a reward on it, like a free coffee at stamp 8.',()=>subt('Rewards')],
+  ['.ed .box .list','Rewards','Every reward on your card. Edit changes it; Add a reward adds another.'],
+  ['#rper','One stamp per','A stamp per visit, or per amount spent.'],
+  ['#sx','Stamps expire','Never, or after some months without a visit.'],
+  ['#swl','Welcome stamps','Free stamps a new customer starts with.'],
+  ['#bdk','Birthday gift','Bonus stamps, one of your rewards, your own gift, or nothing. Sent on their birthday if it has been on file for 30 days; it waits 14 days.'],
+  ['label.chk:has(#mm)','More than one stamp a day','Off: one stamp a day per customer. On: a new request is allowed an hour after the last stamp.'],
+  ['label.chk:has(#fl)','Block scan abuse','Stops someone sending request after request. Staff can always add stamps.'],
+  ['#hp','Card colour','Any colour; the text colour adjusts itself.',()=>subt('Look')],
+  ['#gp','Stamp design','The icon that fills each stamp spot.'],
+  [()=>$('.uprow')?.parentElement,'Pictures','Your logo, your own stamp picture and a card background.'],
+  [null,'That\u2019s Cards','Tap Save on each tab after a change.',()=>subt('Card type')]],
+ levels:[['.cw.tm','Your levels','Each level starts at a total spend, from the bills logged at the counter. Customers see their level as a badge, never the amounts.'],
+  ['.cw.tm .btn','Edit','Change the name or amount, or remove the level. Customers move up or down at once.'],
+  ['#l1','Name','Pick a badge name, like Silver or Gold.'],
+  ['#l2','From total spend','The spend where this level starts.'],
+  ['#l3','Their reward','Optional: a reward only this level gets.'],
+  ['.addp .btn','Add level','Saves the new level.']],
+ team:[['.cw.tm','Your team','Everyone who can log in, and how many stamps each gave in the last 30 days.'],
+  ['.cw.tm .btn','Edit','Change a role, set a new password, or turn someone\u2019s access off.'],
+  ['.addp','Add someone','Their name, email and a password you give them. They log in at /staff.'],
+  ['#ta','Role','Counter only: stamps and rewards. Counter and customers: also the customer list, notes and bills.']],
+ plan:[['#pcur','Currency','See prices in another currency. Checkout charges in your local currency.'],
+  ['.plans','Plans','Prices a month, tax included. Pick one before the trial ends; customers keep their cards either way.'],
+  ['.plans .cur','Your plan','The plan you are on now.']],
+ settings:[[setN(0),'Shop','Name, logo, address, contact buttons, map pin, country, currency, time zone, and your sign-up link and QR.'],
+  [setN(1),'Plan','Your plan, and Google Wallet passes.'],
+  [setN(2),'Program','Pause stamps and rewards, the stamp rules, alerts on this device and light or dark mode.'],
+  [setN(3),'Account','Email and password, signing out other devices, and downloading your data.'],
+  ['#help','Need help?','Write to us and we reply by email.'],
+  ['#view .danger','Delete','Deletes the shop and everything in it, after an email code.']]};
+const ptKey=k=>'pt'+D.me.id+k;
+function pageTour(k){k=PT[k]?k:tab;if(!PT[k])return;store.set(ptKey(k),1);closeSheet();
+  tour(0,[...PT[k],['.ph .how','See it again','Tap "How does this work?" any time for this tour. Help in the menu has the full tour and a way to write to us.']])}
+function maybePage(k){const m=D.me;if(m.staff||m.locked||!store.get(tourKey())||store.get(ptKey(k))||!PT[k])return;
+  setTimeout(()=>{if(tab===k&&!$('.tour')&&!$('#sheet'))pageTour(k)},700)}
+function help(k){if(k)return pageTour(k);
+  sheet(`<h2>Help</h2><p class="hint">Every page has a short tour: tap "How does this work?" at the top of the page.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><button class="btn sm ln" onclick="pageTour(tab)">Tour this page</button>${D.me.staff||D.me.locked?'':`<button class="btn sm ln" onclick="closeSheet();tour(0,TOUR)">Tour the whole dashboard</button>`}<button class="btn sm q" onclick="helpForm()">${ic('mail',18)}Still stuck? Write to us</button></div>`)}
 
 /* keyboard: / jumps to the search, Escape closes the top-most thing */
 addEventListener('keydown',e=>{const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
