@@ -13,7 +13,7 @@ const fmt=(v,t='')=>{if(v==null||v==='')return '<span class="mu">–</span>';
   if(t==='date')return esc(new Date(v).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'}));
   if(t==='time')return esc(new Date(v).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}));
   if(t==='tag')return `<span class="tag ${esc(v)}">${esc(v)}</span>`;if(t==='bool')return v?'Yes':'No';if(t==='mono')return `<span class="mono">${esc(v)}</span>`;
-  if(t==='url')return /^\/[\w\-/?=.&]*$/.test(v)?`<a href="${esc((proj(cur().p)?.url||'')+v)}" target="_blank" rel="noopener noreferrer">Open</a>`:esc(v);
+  if(t==='url')return /^\/[\w\-/?=.&]*$/.test(v)?`<a href="${esc((proj(cur().p)?.url||'')+v)}" target="_blank" rel="noopener noreferrer">Open</a>`:/^https:\/\/vendors\.paddle\.com\/[\w\-/]+$/.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">Open in Paddle</a>`:esc(v);
   if(typeof v==='boolean')return v?'Yes':'No';if(typeof v==='object')return `<span class="mono sm">${esc(JSON.stringify(v))}</span>`;return esc(v)};
 const cell=(r,[k,,t=''])=>{if(t.startsWith('link:')){const[,e,idk]=t.split(':');return r[idk]?`<a href="#p/${cur().p}/e/${e}/${r[idk]}">${esc(r[k]??'–')}</a>`:fmt(r[k])}return fmt(r[k],t)};
 const table=(cols,rows,link)=>rows.length?`<div class="tbl"><table><thead><tr>${cols.map(([,l,t])=>`<th class="${t==='num'?'num':''}" scope="col">${esc(l)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${link?`class="click" data-go="${link(r)}" tabindex="0"`:''}>${cols.map(c=>`<td class="${c[2]==='num'?'num':''}">${cell(r,c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="tbl"><div class="empty">Nothing here</div></div>';
@@ -70,7 +70,7 @@ async function list(p,e){
 async function detail(p,e,id){
   const d=await api(`/api/p/${p.key}/e/${e.key}/${id}`),acts=e.actions.filter(a=>!a.when||String(d.row[a.when[0]])===a.when[1]);
   shell(`<a href="#p/${p.key}/e/${e.key}" class="sm">${esc(e.label)}</a> / ${esc(d.title)}`,
-    `<div class="card"><dl>${Object.entries(d.fields).map(([k,v])=>`<dt>${esc(k.replace(/_/g,' '))}</dt><dd>${fmt(v,/_at$/.test(k)?'time':k==='status'?'tag':'')}</dd>`).join('')}</dl></div>
+    `<div class="card"><dl>${Object.entries(d.fields).map(([k,v])=>`<dt>${esc(k.replace(/_/g,' '))}</dt><dd>${fmt(v,/_at$/.test(k)?'time':k==='status'?'tag':/^https:/.test(v)?'url':'')}</dd>`).join('')}</dl></div>
     ${d.sections.map(s=>`<h2>${esc(s.title)}</h2>${table(s.cols,s.rows)}`).join('')}`,
     acts.map(a=>`<button class="btn ${a.danger?'dgr':''}" data-act="action" data-k="${a.key}">${esc(a.label)}</button>`).join(''));
   app._acts=acts;app._ctx={p,e,id,title:d.title};

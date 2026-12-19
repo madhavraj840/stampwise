@@ -11,6 +11,17 @@ const need=(rows,msg='Nothing changed: it was already handled or no longer exist
 
 // the plan a shop has right now (same rule as planOf in app.js: paid plan while paid, Starter in the free trial, else locked until it pays)
 const PLAN_NOW=`case when s.paid_until>now() then s.plan when s.trial_ends>now() then 'starter (trial)' else 'locked' end plan_now`;
+// the card's settings in plain words (same fields as cardCfg in app.js)
+const cardText=(t,c={})=>{t=t||'stamp';const m={
+  stamp:()=>c.per?`1 stamp per ${c.per} spent`:'1 stamp a visit',
+  points:()=>`1 point per ${c.per||10} spent`+(c.rewards?.length?'; rewards: '+c.rewards.map(x=>`${x.title} (${x.cost} pts)`).join(', '):''),
+  prepaid:()=>`Prepaid balance, ${c.bonus||0}% bonus on top-ups`,
+  membership:()=>`${c.months||1}-month membership for ${c.price||0}`+(c.perk?`; perk: ${c.perk}`:''),
+  pack:()=>`${c.visits||10} visits for ${c.price||0}`,
+  coupon:()=>`${c.offer||''}, valid ${c.days||30} days`,levels:()=>'Levels by total spend'}[t];
+  return t[0].toUpperCase()+t.slice(1)+' card'+(m?': '+m():'')};
+const AUD={all:'Everyone',active:'Active',lapsed:'Lapsed',ready:'Reward ready',close:'Close to a reward',new:'New (30 days)',away:'Not seen lately',reg:'Regulars',pick:'Chosen people'};
+const PADDLE='https://vendors.paddle.com/subscriptions-v2/';
 const shops={
   label:'Shops',
   cols:[['id','ID','num'],['name','Shop'],['email','Email'],['phone','Phone'],['code','Code','mono'],['status','Status','tag'],['plan_now','Plan','tag'],['customers','Customers','num'],['last_active','Last stamp','date'],['created_at','Joined','date']],
@@ -31,7 +42,9 @@ const shops={
       (select count(*) from stamp_requests r where r.shop_id=$1 and r.status='pending')::int pending,
       (select count(*) from shop_staff t where t.shop_id=$1)::int staff from shops where id=$1`,[id]);
     if(!s)return null;
-    const[rewards,days,reqs,resets,tiers,bills,[look]]=await Promise.all([
+    s.card=cardText(s.card_type,s.card_cfg);delete s.card_cfg;delete s.card_type;
+    s.paddle_subscription=s.paddle_sub&&PADDLE+s.paddle_sub;delete s.paddle_sub;
+    const[rewards,days,reqs,resets,tiers,bills,[look],msgs]=await Promise.all([
       q(`select w.title,w.stamps_required,w.active,initcap(t.badge) level,case when w.img_ver>0 then '/api/reward-img/'||w.id||'?v='||w.img_ver end picture
         from rewards w left join reward_tiers t on t.id=w.tier_id where w.shop_id=$1 order by w.active desc,w.stamps_required`,[id]),
       q('select day,stamps,new_customers,earned,redeemed,sales from shop_days where shop_id=$1 order by day desc limit 30',[id]),
@@ -39,7 +52,9 @@ const shops={
       q('select ref,status,requested_at,resolved_at from password_resets where shop_id=$1 order by id desc limit 10',[id]),
       q('select initcap(t.badge) name,t.min_spend,t.badge,(select count(*) from cards k where k.shop_id=$1 and k.removed_at is null and k.spend>=t.min_spend)::int customers_at_or_above from reward_tiers t where t.shop_id=$1 order by t.min_spend',[id]),
       q('select p.created_at,p.amount,c.id customer_id,c.name from purchases p left join customers c on c.id=p.customer_id where p.shop_id=$1 order by p.id desc limit 50',[id]),
-      q('select logo_ver,stamp_img_ver,card_body_ver,wa_templates from shops where id=$1',[id])]);
+      q('select logo_ver,stamp_img_ver,card_body_ver,wa_templates from shops where id=$1',[id]),
+      q("select id,created_at,coalesce(send_at,created_at) sent,title,body,audience,reached,status from shop_messages where shop_id=$1 order by id desc limit 20",[id])]);
+    msgs.forEach(m=>m.audience=AUD[m.audience]||m.audience);
     // every picture customers see, as links to the live site, so an admin can check them
     const pics=[['Logo',look.logo_ver&&`/api/logo/${id}?v=${look.logo_ver}`],['Stamp picture',look.stamp_img_ver&&`/api/card-img/${id}/stamp?v=${look.stamp_img_ver}`],['Card background',look.card_body_ver&&`/api/card-img/${id}/body?v=${look.card_body_ver}`],
       ...rewards.filter(r=>r.picture).map(r=>['Reward: '+r.title,r.picture])].filter(p=>p[1]).map(([what,url])=>({what,url}));
@@ -50,6 +65,7 @@ const shops={
       {title:'Pictures customers see',cols:[['what','Picture'],['url','Open','url']],rows:pics},
       {title:'Last 30 active days',cols:[['day','Day','date'],['stamps','Stamps','num'],['new_customers','New customers','num'],['earned','Rewards earned','num'],['redeemed','Redeemed','num'],['sales','Bills ₹','num']],rows:days},
       {title:'Last 50 bills logged',cols:[['created_at','When','time'],['name','Customer','link:customers:customer_id'],['amount','₹','num']],rows:bills},
+      {title:'Last 20 messages to customers\' phones',cols:[['sent','When','time'],['title','Title'],['body','Message'],['audience','To'],['reached','Phones reached','num'],['status','Status','tag']],rows:msgs},
       {title:'WhatsApp templates (none = the built-in ones)',cols:[['name','Button'],['text','Message']],rows:look.wa_templates||[]},
       {title:'Last 50 stamp requests',cols:[['created_at','When','time'],['name','Customer','link:customers:customer_id'],['phone','Phone'],['status','Status','tag'],['decided_at','Decided','time']],rows:reqs},
       {title:'Password resets',cols:[['ref','Ref','mono'],['status','Status','tag'],['requested_at','Requested','time'],['resolved_at','Resolved','time']],rows:resets}]};
@@ -143,8 +159,22 @@ const resets={
       run:async(q,id)=>need(await q(`update password_resets set status='rejected',resolved_at=now() where id=$1 and status='pending' returning id`,[id]))},
   }};
 
+// what shops send to customers' phones, to check for spam or abuse. Cancel stops a scheduled one; suspend the shop for repeat abuse
+const messages={
+  label:'Messages',
+  cols:[['id','ID','num'],['shop','Shop','link:shops:shop_id'],['sent','When','time'],['title','Title'],['body','Message'],['audience','To'],['reached','Phones reached','num'],['status','Status','tag']],
+  filters:[['','All'],['sent','Sent'],['scheduled','Scheduled'],['cancelled','Cancelled']],
+  list:async(q,{search,filter,offset})=>{const r=await page(q,`select m.id,m.shop_id,s.name shop,coalesce(m.send_at,m.created_at) sent,m.title,m.body,m.audience,m.reached,m.status
+    from shop_messages m join shops s on s.id=m.shop_id where ($1='' or s.name ilike $2 or m.title ilike $2 or m.body ilike $2 or s.id::text=$1) and ($3='' or m.status=$3) order by m.id desc`,[search,like(search),filter],offset);
+    r.rows.forEach(m=>m.audience=AUD[m.audience]||m.audience);return r},
+  async get(q,id){const[m]=await q(`select m.id,s.name shop,m.shop_id,m.title,m.body,m.audience,cardinality(m.ids) people_chosen,m.reached phones_reached,m.status,m.created_at,m.send_at
+    from shop_messages m join shops s on s.id=m.shop_id where m.id=$1`,[id]);if(!m)return null;m.audience=AUD[m.audience]||m.audience;
+    return{title:m.shop+' · '+m.title,row:m,fields:m,sections:[]}},
+  actions:{cancel:{label:'Cancel this scheduled message',role:'support',danger:1,reason:1,when:['status','scheduled'],
+    run:async(q,id)=>need(await q(`update shop_messages set status='cancelled' where id=$1 and status='scheduled' returning id`,[id]),'Already sent or cancelled')}}};
+
 module.exports={
-  entities:{shops,customers,resets,prices},
+  entities:{shops,customers,messages,resets,prices},
   async stats(q){
     const[[t],days,top,flags]=await Promise.all([
       q(`select (select count(*) from shops)::int shops,(select count(*) from shops where status='suspended')::int suspended,(select count(*) from shops where paused)::int paused,(select count(*) from shops where card_removed_at is not null)::int no_card,
