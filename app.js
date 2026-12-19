@@ -366,10 +366,10 @@ const b64j=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
 // the stamp row on the pass, as a picture (Google shows only text otherwise). Public: it holds only a colour and counts
 app.get('/api/wallet-hero.png',(req,res)=>{const c=String(req.query.c||''),s=+req.query.s,n=+req.query.n,r=String(req.query.r||'').split('.').filter(Boolean).map(Number);
   if(!/^[0-9a-f]{6}$/i.test(c)||!Number.isInteger(s)||s<1||s>50||!Number.isInteger(n)||n<0||n>s||r.length>50||r.some(x=>!Number.isInteger(x)||x<1||x>s))return res.status(400).end();
-  res.set({'Content-Type':'image/png','Cache-Control':'public, max-age=31536000, immutable'}).send(require('./wallet-hero.js').heroPng(c,n,s,r))});
+  res.set({'Content-Type':'image/png','Cache-Control':'public, max-age=31536000, immutable'}).send(require('./wallet-hero.js').heroPng(c,n,s,r,String(req.query.i||'')))});
 app.get('/api/cards/:shopId(\\d{1,9})/wallet',C,limit('wallet',30,36e5,req=>req.uid),h(async(req,res)=>{
   if(!WALLET)throw err(404,'Google Wallet is not available yet');
-  const c=await one(`select s.id,s.name,s.logo_ver,s.card_head_color,s.card_type,s.card_size,s.currency,k.stamps,k.balance,k.valid_until,cu.name cname
+  const c=await one(`select s.id,s.name,s.logo_ver,s.card_head_color,s.stamp_icon,s.card_type,s.card_size,s.currency,k.stamps,k.balance,k.valid_until,cu.name cname
     from cards k join shops s on s.id=k.shop_id join customers cu on cu.id=k.customer_id where k.customer_id=$1 and k.shop_id=$2 and k.removed_at is null and s.status='active'`,[req.uid,+req.params.shopId]);
   if(!c)throw err(404,'Card not found');
   const spots=()=>q('select distinct stamps_required n from rewards where shop_id=$1 and active and stamps_required<=$2 order by 1',[c.id,c.card_size]).then(r=>r.map(x=>x.n).join('.'));
@@ -381,7 +381,7 @@ app.get('/api/cards/:shopId(\\d{1,9})/wallet',C,limit('wallet',30,36e5,req=>req.
       programLogo:{sourceUri:{uri:c.logo_ver?`${base}/api/logo/${c.id}?v=${c.logo_ver}`:`${base}/wallet-logo.png`}}}],
     loyaltyObjects:[{id:`${WALLET.id}.stampwise_c${req.uid}_s${c.id}`,classId:cls,state:'ACTIVE',accountId:String(req.uid),accountName:c.cname,
       loyaltyPoints:{label:pts[0],balance:{string:pts[1]}},barcode:{type:'QR_CODE',value:custQr(req.uid),alternateText:'Show at the counter'},
-      ...(t==='stamp'?{heroImage:{sourceUri:{uri:`${base}/api/wallet-hero.png?c=${(c.card_head_color||'#122D40').slice(1)}&s=${c.card_size}&n=${Math.min(c.stamps,c.card_size)}&r=${await spots()}`},contentDescription:{defaultValue:{language:'en',value:`${c.stamps} of ${c.card_size} stamps`}}}}:{}),
+      ...(t==='stamp'?{heroImage:{sourceUri:{uri:`${base}/api/wallet-hero.png?c=${(c.card_head_color||'#122D40').slice(1)}&s=${c.card_size}&n=${Math.min(c.stamps,c.card_size)}&r=${await spots()}&i=${encodeURIComponent(c.stamp_icon||'star')}`},contentDescription:{defaultValue:{language:'en',value:`${c.stamps} of ${c.card_size} stamps`}}}}:{}),
       linksModuleData:{uris:[{uri:`${base}/card#card/${c.id}`,description:'Open your card'}]}}]}}].map(b64j).join('.');
   const sig=crypto.sign('RSA-SHA256',Buffer.from(jwt),WALLET.key).toString('base64url');
   res.json({url:'https://pay.google.com/gp/v/save/'+jwt+'.'+sig});
@@ -534,7 +534,7 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
 app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
   res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
-const ME='msg_templates,agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
+const ME='card_removed_at,msg_templates,agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',SC0,h(async(req,res)=>{
@@ -612,12 +612,19 @@ app.put('/api/shop/card-type',S,h(async(req,res)=>{const t=req.body?.card_type;i
     throw err(409,"Customers still hold points, money, visits or memberships on your card. Change the type once those are used up, or email support@bunkwise.in.");
   // a used coupon (balance 1) must not turn into 1 point or 1 rupee on the new card
   await q(`with c as(update cards k set balance=0,updated_at=now() from shops s where s.id=$1 and k.shop_id=$1 and s.card_type='coupon' and $2<>'coupon' and k.balance>0)
-    update shops set card_type=$2,card_cfg=$3 where id=$1`,[req.uid,t,cardCfg(t,req.body.card_cfg)]);res.json({ok:true})}));
+    update shops set card_type=$2,card_cfg=$3,paused=case when card_removed_at is null then paused else false end,card_removed_at=null where id=$1`,[req.uid,t,cardCfg(t,req.body.card_cfg)]);res.json({ok:true})}));
+/* remove the card: every customer's card for this shop ends (stamps, balances, waiting rewards and requests), stamping stops.
+   The shop adds a new card by saving a card type above, which starts everyone fresh */
+app.delete('/api/shop/card',S,h(async(req,res)=>{
+  await q(`with k as(update cards set removed_at=now(),stamps=0,balance=0,valid_until=null,updated_at=now() where shop_id=$1 and removed_at is null),
+    c as(update claims set status='void' where shop_id=$1 and status='earned'),
+    r as(update stamp_requests set status='declined',decided_at=now() where shop_id=$1 and status='pending')
+    update shops set card_removed_at=now(),paused=true where id=$1`,[req.uid]);res.json({ok:true})}));
 /* the counter on non-stamp cards: one action, checked and applied in ONE statement so two taps never double-spend */
 const TX_VISIT=['earn','charge','use','checkin'];
 app.post('/api/shop/customers/:id(\\d{1,9})/tx',SC,limit('tx',600,36e5,req=>req.uid),h(async(req,res)=>{
-  const s=await one('select card_type,card_cfg,paused from shops where id=$1',[req.uid]),c=s.card_type,g=s.card_cfg||{},k=String(req.body?.kind||''),amt=Math.floor(+req.body?.amount||0);
-  if(s.paused)throw err(409,'Your program is paused. Resume it first.');
+  const s=await one('select card_type,card_cfg,paused,card_removed_at from shops where id=$1',[req.uid]),c=s.card_type,g=s.card_cfg||{},k=String(req.body?.kind||''),amt=Math.floor(+req.body?.amount||0);
+  if(s.paused)throw err(409,s.card_removed_at?'You have no card right now. Add one on the Cards page.':'Your program is paused. Resume it first.');
   const need=(lo,hi,what)=>{if(!(amt>=lo&&amt<=hi))throw err(400,what)},days=c==='coupon'?g.days||30:0;
   let d=0,months=0,bill=null,note=null,onlyNew=false;
   switch(c+':'+k){
@@ -687,6 +694,7 @@ app.patch('/api/shop/settings',S,h(async(req,res)=>{
 // pause switch: stops stamps, approvals and redemptions until the shop resumes. Waiting requests are closed
 app.post('/api/shop/pause',S,h(async(req,res)=>{
   const p=req.body.paused===true;
+  if(!p&&(await one('select card_removed_at from shops where id=$1',[req.uid]))?.card_removed_at)throw err(409,'Add a card first.');
   await q(`with a as(update stamp_requests set status='declined',decided_at=now() where shop_id=$1 and status='pending' and $2) update shops set paused=$2 where id=$1`,[req.uid,p]);
   res.json({ok:true,paused:p});
 }));
@@ -733,7 +741,7 @@ app.post('/api/shop/find',SC,limit('find',900,36e5,req=>req.uid),h(async(req,res
   res.json({customer:{id:c.id,name:c.name,new:!k},card:k,card_size:s.card_size,waiting:await waitingRewards(c.id,s.id)})}));
 app.post('/api/shop/stamp',SC,limit('give',600,36e5,req=>req.uid),h(async(req,res)=>{
   const b=req.body||{},s=await one('select * from shops where id=$1',[req.uid]),amt=money(b.amount);
-  if(s.paused)throw err(409,'Your program is paused. Resume it to give stamps.');
+  if(s.paused)throw err(409,s.card_removed_at?'You have no card right now. Add one on the Cards page.':'Your program is paused. Resume it to give stamps.');
   let c,src;
   if(b.qr!=null){src='qr';c=await custFromQr(b.qr)}
   else{src='phone';const p=normPhone(b.phone,s.country);if(!p)throw err(400,'Enter a valid mobile number');

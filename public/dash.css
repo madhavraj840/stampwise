@@ -362,3 +362,7 @@ select.in2{appearance:auto}
 .pass .hero{display:block;width:100%;height:auto}
 .glyphpick button{color:var(--ink);background:var(--surface)}.glyphpick button svg{width:60%;height:60%}.glyphpick button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
 #rwc .wc-dots>*{cursor:pointer}@media(hover:hover) and (pointer:fine){#rwc .wc-dots>*:hover{outline:2px solid var(--wfg);outline-offset:2px}}
+/* sidebar: the menu scrolls on short screens; the shop block (logo, name, login email, plan) stays pinned at the bottom */
+.side{overflow-y:auto;overscroll-behavior:contain}.side .shop{position:sticky;bottom:-14px;background:var(--side);flex:none;padding-bottom:14px}.side .shop>div{min-width:0}.side .shop small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-height:760px){.side a{min-height:32px}.side .grp{padding-top:8px}}
+.mk img{width:100%;height:100%;object-fit:cover;border-radius:inherit}

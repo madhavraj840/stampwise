@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=2"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=2"><script src="/theme.js?v=20261218a"></script><title>Stampwise · Shop</title><meta name="theme-color" content="#0D1117">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/dash.css?v=20261219e"></head>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap"><link rel="stylesheet" href="/dash.css?v=20261219f"></head>
 <body><div id="app"></div>
 <script src="/brand.js?v=20261217p"></script><script src="/icons.js?v=20261218a"></script><script src="/countries.js?v=20261210"></script><script src="/common.js?v=20261219e"></script><script src="/cards.js?v=20261219e"></script><script src="/plans.js?v=20261219c"></script>
 <script>
@@ -154,7 +154,7 @@ function shell(){const m=D.me,n=D.pending.length,ok=tabsFor(m),rw=[...D.claims.v
   $('#side').innerHTML=LOGO+NAV.map(([g,it])=>{const v=it.filter(([k])=>ok.includes(k));return v.length?`<div class="grp">${g}</div>`+v.map(([k,l,i])=>navA(k,l,i,k==='approvals'?n:0)).join(''):''}).join('')
     +`<span class="sp"></span><a href="#help" onclick="help();return false">${ic('help',20)}Help</a>`
     +(m.staff?`<a class="shop" href="#" onclick="signOutAsk();return false"><span class="av">${ini(m.staff.name)}</span><div><b>${esc(m.staff.name)}</b><small>Staff · ${esc(m.name)}</small></div></a>`
-      :`<a class="shop" href="#settings" onclick="go('${m.locked?'plan':'settings'}');return false">${shopMark(m)}<div><b>${esc(m.name)}</b><small>${esc(plainPlan(m))}</small></div></a>`);
+      :`<a class="shop" href="#settings" onclick="go('${m.locked?'plan':'settings'}');return false">${shopMark(m)}<div><b>${esc(m.name)}</b>${m.email?`<small class="em">${esc(m.email)}</small>`:''}<small>${esc(plainPlan(m))}</small></div></a>`);
   $('#mtop').innerHTML=`${shopMark(m)}<b>${esc(m.name)}</b>${ok.includes('customers')?`<a href="#customers" onclick="go('customers');setTimeout(()=>$('#cq')?.focus(),50);return false" aria-label="Find a customer">${ic('search',22)}</a>`:''}`;
   $('.top .find').hidden=!ok.includes('customers'); // staff without the list and locked shops can't search
   const T=m.locked?(m.staff?[['more','More','menu']]:[['plan','Plan','verified'],['settings','Settings','settings'],['more','More','menu']]):m.staff?[...(ok.includes('customers')?[['customers','Customers','users']]:[]),['fab'],['rw','Rewards','gift'],['more','More','menu']]:[['overview','Home','home'],['customers','Customers','users'],['fab'],['notify','Messages','campaign'],['more','More','menu']];
@@ -166,7 +166,7 @@ function shell(){const m=D.me,n=D.pending.length,ok=tabsFor(m),rw=[...D.claims.v
     +`<a href="#help" onclick="tog(false);help();return false">${ic('help',22)}Help</a><a href="#" onclick="tog(false);signOutAsk();return false">${ic('logout',22)}Log out</a>`;
   // one slim line under the top bar: the most important thing, if any
   const A=m.locked?[m.staff?'The free trial of this shop has ended. Ask the owner to pick a plan.':'Your free trial has ended. Pick a plan to open your dashboard again.',m.staff?'':'See plans',"go('plan')"]
-    :m.paused?['Your loyalty program is paused. Customers cannot collect stamps or redeem rewards.',m.staff?'':'Resume','setPaused(false)']
+    :m.paused?(m.card_removed_at?['You have no card right now. Customers cannot collect anything.',m.staff?'':'Add a card',"go('cards')"]:['Your loyalty program is paused. Customers cannot collect stamps or redeem rewards.',m.staff?'':'Resume','setPaused(false)'])
     :idle?['Live updates paused while you were away.','Resume','lastAct=Date.now();idle=false;refresh(1);live()']
     :!pushOn()&&m.vapid&&window.Notification&&Notification.permission!=='denied'&&!sessionStorage.getItem('alx')?['Turn on alerts to hear new stamp requests, even when this tab is in the background.','Turn on alerts','enableAlerts()',1]:null;
   $('#aline').innerHTML=A?`<div class="alert" role="status"><span class="dot"></span><p>${A[0]}</p>${A[1]?`<button onclick="${A[2]}">${A[1]}</button>`:''}${A[3]?`<button class="x" aria-label="Not now" onclick="sessionStorage.setItem('alx',1);paint()">${ic('x',18)}</button>`:''}</div>`:'';
@@ -249,7 +249,7 @@ let kpiPrev=[];
 let KTAB=+(store.get('ktab')||0),QS=null,KF=null,camOff=null;
 const undoing=new Map(),billDraft=new Map(),redeeming=new Set();
 function approvals(){const n=D.pending.length,rw=earned().length;
-  if(D.me.paused)return head('Counter','')+`<div class="empty" style="border:1px solid var(--line);border-radius:12px"><b>Program paused</b>Resume it to give stamps and receive stamp requests again.${D.me.staff?'':`<p style="margin-top:12px"><button class="btn" onclick="setPaused(false)">${ic('player-play',18)}Resume program</button></p>`}</div>`;
+  if(D.me.paused)return head('Counter','')+`<div class="empty" style="border:1px solid var(--line);border-radius:12px">${D.me.card_removed_at?`<b>No card right now</b>The shop removed its card. ${D.me.staff?'Ask the owner to add one.':`<p style="margin-top:12px"><button class="btn" onclick="go('cards')">${ic('plus',18)}Add a card</button></p>`}`:`<b>Program paused</b>Resume it to give stamps and receive stamp requests again.${D.me.staff?'':`<p style="margin-top:12px"><button class="btn" onclick="setPaused(false)">${ic('player-play',18)}Resume program</button></p>`}`}</div>`;
   return head('Counter',isStamp()?'Approve their scans, or scan their card with the camera. Every action can be undone for 3 seconds.':'Scan their card or find them by phone number, then use the buttons for their card.')+
   `<div class="tabs" role="tablist" id="ktabs">${[['Requests',`<span class="cnt">${n}</span>`,''],['Camera','',ic('scan',18)],['Rewards',`<span class="cnt k">${rw}</span>`,'']].map(([l,c,i],j)=>`<button role="tab" data-i="${j}" aria-selected="${j===KTAB}" class="${j===KTAB?'on':''}" onclick="kgo(${j})">${i}${l}${(j===0&&n)||(j===2&&rw)?c:''}</button>`).join('')}</div>
   <div class="panes" id="panes"><div class="pane" id="kp0">${kReq()}</div>
@@ -556,14 +556,16 @@ async function sendNt(){const n=reachOf(NT.a),at=NT.later?new Date(NT.w):null;
 
 /* ---------- Cards: Card type | Rewards and rules | Look, with the card on their phone and the Google Wallet pass beside it ---------- */
 let CT='type',TY=null,rwLv=0;
-function cards(){const m=D.me,t=m.card_type||'stamp';
+function cards(){const m=D.me,t=m.card_type||'stamp',gone=m.card_removed_at&&!TY;
+  if(gone)return head('Cards','What your customers collect. Changes show on their phones straight away.')+
+    `<div class="empty" style="border:1px solid var(--line);border-radius:12px;max-width:560px">${ic('card',34)}<b>No card right now</b>You removed your card, so customers can't collect anything. A new card starts everyone fresh.<br><br><button class="btn" onclick="TY={shop:D.me.id,type:'stamp',cfg:{}};CT='type';paint(1)">${ic('plus',20)}Add a card</button></div>`;
   return head('Cards','What your customers collect. Changes show on their phones straight away.')+
-  `<div class="mycards"><span class="on">${ic(CARD_TYPES[t]?.icon||'card',20)}${esc(CARD_TYPES[t]?.t||'Stamp card')} <small>${m.paused?'paused':'live'}</small></span></div>
+  `<div class="mycards"><span class="on">${ic(CARD_TYPES[t]?.icon||'card',20)}${esc(CARD_TYPES[t]?.t||'Stamp card')} <small>${m.card_removed_at?'new':m.paused?'paused':'live'}</small></span>${m.card_removed_at?'':`<button class="btn sm ln" style="margin-left:auto" onclick="rmCard()">${ic('trash',18)}Remove card</button>`}</div>
   <div class="tabs" role="tablist" style="margin-bottom:20px">${[['type','Card type'],['rewards','Rewards and rules'],['look','Look']].map(([k,l])=>`<button role="tab" aria-selected="${CT===k}" class="${CT===k?'on':''}" onclick="CT='${k}';paint(1)">${l}</button>`).join('')}</div>
   <div class="ed"><div>${CT==='type'?typeForm():CT==='rewards'?rulesForm():cardDesign(m)}</div>
   <div class="prevw"><p class="sec">On their phone</p><div id="pvcard">${CT==='type'?tyCard():CT==='rewards'?rwCard():cdCard()}</div>${CT==='rewards'&&isStamp()?'<p class="hint" style="margin-top:8px">Tap a stamp spot to add or change its reward.</p>':''}
-   <p class="sec" style="margin-top:20px">In Google Wallet</p><div class="pass" id="pvpass" style="--pass:${hexOk(m.card_head_color)?m.card_head_color:'#0E1433'}"><div class="h">${shopMark(m)}<b>${esc(m.name)}</b><span>${isStamp()?'3 / '+m.card_size:esc(CARD_TYPES[t]?.k||'')}</span></div>${isStamp()?`<img class="hero" id="pvhero" alt="" src="${heroSrc(headC||m.card_head_color)}">`:''}<div class="m"><span><small>Member</small><b style="font-size:15px">Your customer</b></span><span style="text-align:right"><small>${isStamp()?'Reward':esc(CARD_TYPES[t]?.t||'')}</small><b style="font-size:15px">${esc(isStamp()?(visibleFor(0)[0]?.title||'Add a reward'):cval({balance:0}))}</b></span></div><div class="qr" id="pvqr"></div></div><p class="hint" style="margin-top:8px">Apple Wallet is coming soon and will use the same layout.</p></div></div>`}
-const heroSrc=c=>{const rs=[...new Set(visibleFor(0).map(r=>r.stamps_required))].filter(n=>n<=D.me.card_size);return `/api/wallet-hero.png?c=${(hexOk(c)?c:HEAD0).slice(1)}&s=${D.me.card_size}&n=3&r=${rs.join('.')}`};
+   <p class="sec" style="margin-top:20px">In Google Wallet</p><div class="pass" id="pvpass" style="--pass:${hexOk(m.card_head_color)?m.card_head_color:HEAD0}"><div class="h">${shopMark(m)}<b>${esc(m.name)}</b><span>${isStamp()?'3 / '+m.card_size:esc(CARD_TYPES[t]?.k||'')}</span></div>${isStamp()?`<img class="hero" id="pvhero" alt="" src="${heroSrc(headC||m.card_head_color)}">`:''}<div class="m"><span><small>Member</small><b style="font-size:15px">Your customer</b></span><span style="text-align:right"><small>${isStamp()?'Reward':esc(CARD_TYPES[t]?.t||'')}</small><b style="font-size:15px">${esc(isStamp()?(visibleFor(0)[0]?.title||'Add a reward'):cval({balance:0}))}</b></span></div><div class="qr" id="pvqr"></div></div><p class="hint" style="margin-top:8px">Apple Wallet is coming soon and will use the same layout.</p></div></div>`}
+const heroSrc=c=>{const rs=[...new Set(visibleFor(0).map(r=>r.stamps_required))].filter(n=>n<=D.me.card_size);return `/api/wallet-hero.png?c=${(hexOk(c)?c:HEAD0).slice(1)}&s=${D.me.card_size}&n=3&r=${rs.join('.')}&i=${encodeURIComponent(($('#gp [aria-pressed=true]')||{dataset:{}}).dataset.g||D.me.stamp_icon||'star')}`};
 async function cardsAfter(){try{const e=$('#pvqr');if(e)e.innerHTML=await qrSvg(D.me.scan_url,240)}catch{}}
 /* Card type: pick one of the 7 types and the few numbers it needs. The preview follows as you type */
 function typeForm(){const m=D.me;if(!TY||TY.shop!==m.id)TY={shop:m.id,type:m.card_type||'stamp',cfg:{...(m.card_cfg||{})}};const t=TY.type,g=TY.cfg,
@@ -578,15 +580,17 @@ function typeForm(){const m=D.me;if(!TY||TY.shop!==m.id)TY={shop:m.id,type:m.car
   return `<div class="types" role="radiogroup" aria-label="Card type">${CARD_ORDER.map(k=>`<button role="radio" aria-checked="${k===t}" class="${k===t?'on':''}" onclick="TY.type='${k}';paint(1)"><b>${CARD_TYPES[k].t}</b><small>${CARD_TYPES[k].ex}</small></button>`).join('')}</div>
   <div class="box" style="margin-top:16px"><h2 style="margin-bottom:6px">${CARD_TYPES[t].t}</h2>${fields[t]}</div>
   ${t!==(D.me.card_type||'stamp')?'<p class="hint" style="margin-top:10px">Changing the type changes what customers see and what staff do at the counter. Stamps and balances already collected are kept.</p>':''}
-  <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn" onclick="saveType()" data-busy="Saving…">Save card type</button></div>`}
+  <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn" onclick="saveType()" data-busy="Saving…">${D.me.card_removed_at?"Add card":"Save card type"}</button></div>`}
 function tyCard(){const t=TY.type,g=TY.cfg,m=D.me,c=m.card_head_color||'#122D40';
   const v={points:['120 pts',40],prepaid:[cash(450),null],membership:['Active',null],pack:[(g.visits||10)+' left',100],coupon:[g.offer||'20% off your next visit',null],levels:['Gold',60]}[t]||[];
   return swCard({type:t,shop:m.name,color:c,value:v[0],meter:v[1],size:Math.min(m.card_size||8,10),filled:3,stampIcon:m.stamp_icon,stampImg:m.stamp_img_ver?`/api/card-img/${m.id}/stamp?v=${m.stamp_img_ver}`:'',logo:m.logo_ver?`/api/logo/${m.id}?v=${m.logo_ver}`:'',kv:t==='stamp'?'3 / '+(m.card_size||8):'',foot:t==='membership'?(g.months||1)+' mo':t==='stamp'?visibleFor(0)[0]?.title||'':''})}
 const tyPrev=()=>{const e=$('#pvcard');if(e)e.innerHTML=tyCard()};
 function tyRw(i,k,v){const a=TY.cfg.rewards=[...(TY.cfg.rewards||[])];a[i]={...(a[i]||{}),[k]:k==='cost'?+v||'':v}}
 async function saveType(){const t=TY.type,m=D.me,keepPer=(m.card_type||'stamp')==='stamp'?+(m.card_cfg||{}).per||0:0;
-  if(t!==(D.me.card_type||'stamp')&&!await ask(`Switch to ${CARD_TYPES[t].t}?`,'Customers see the new card straight away, and staff get the buttons for it at the counter.','Switch'))return;
-  try{await api('/api/shop/card-type','PUT',{card_type:t,card_cfg:t==='stamp'?{per:keepPer}:{...TY.cfg,rewards:(TY.cfg.rewards||[]).filter(w=>w&&w.title)}});toast('Card type saved');TY=null;await refresh(true)}catch(e){toast(e.message)}}
+  if(!m.card_removed_at&&t!==(D.me.card_type||'stamp')&&!await ask(`Switch to ${CARD_TYPES[t].t}?`,'Customers see the new card straight away, and staff get the buttons for it at the counter.','Switch'))return;
+  try{await api('/api/shop/card-type','PUT',{card_type:t,card_cfg:t==='stamp'?{per:keepPer}:{...TY.cfg,rewards:(TY.cfg.rewards||[]).filter(w=>w&&w.title)}});toast(m.card_removed_at?'Card added. Customers can collect again.':'Card type saved');TY=null;await refresh(true)}catch(e){toast(e.message)}}
+async function rmCard(){if(!await ask('Remove your card?','It disappears from every customer\u2019s phone. Their stamps, balances and waiting rewards end, and stamping stops. You can add a new card later; it starts everyone fresh.','Remove card',1))return;
+  try{await api('/api/shop/card','DELETE');TY=null;CT='type';toast('Card removed');await refresh(true)}catch(e){toast(e.message)}}
 /* Rewards and rules (stamp cards): pick a level, tap a stamp spot to add or change its reward; below, how stamps are earned and kept */
 const rwTier=()=>D.tiers.find(t=>t.id===rwLv),rwVis=()=>visibleFor(rwTier()?.min_spend||0);
 const fromWho=r=>{const t=D.tiers.find(x=>x.id===r.tier_id);return t?bname(t)+' members and above':'Everyone'};

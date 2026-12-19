@@ -249,3 +249,5 @@ html[data-theme=dark] .sbar .lg .lg-l{display:none}html[data-theme=dark] .sbar .
 .vf::before{content:'';position:relative;z-index:1;width:58%;aspect-ratio:1;border-radius:20px;box-shadow:0 0 0 2000px rgba(11,14,20,.5);outline:2px solid #fff;outline-offset:-2px}
 .vf span{position:absolute;z-index:1;bottom:14px;left:12px;right:12px;text-align:center;color:#fff;font-weight:600;font-size:14px}
 .vf.off::before{display:none}
+/* the card fills its column, lined up with the buttons under it */
+.split .col>.wc{max-width:none}
