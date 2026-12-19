@@ -228,3 +228,24 @@ html[data-theme=dark] .sbar .lg .lg-l{display:none}html[data-theme=dark] .sbar .
 @media(max-width:900px){.mtabs,.ntwhen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:none}}
 .pvh{font-size:20px;margin:28px 0 12px}
 @media(max-width:900px){.ctabs{grid-template-columns:1fr 1.5fr 1fr}.ctabs button{white-space:nowrap;padding:0 4px;font-size:14px}}
+/* ---- profile rows (Design D) ---- */
+.pset{border:1px solid var(--line);border-radius:12px;margin-top:16px;background:var(--bg)}.pset>div{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line)}.pset>div:last-child{border:0}
+.pset p{flex:1;min-width:0}.pset small{display:block;color:var(--mu);font-size:13.5px;margin-top:2px;overflow-wrap:anywhere}.pset select{flex:none}
+.psw{width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background-color var(--t-press) ease}.psw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:translate var(--t-sheet) var(--ease-io)}
+.psw.on{background:var(--ok)}.psw.on::after{translate:18px 0}.psw:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.danger{color:#C2342B}[data-theme=dark] .danger{color:#FF7A70}
+/* ---- motion (charles-ux-animation): same tokens as the dashboard ---- */
+:root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-io:cubic-bezier(.77,0,.175,1);--t-press:150ms;--t-pop:200ms;--t-sheet:260ms;--t-exit:180ms}
+@keyframes cfade{from{opacity:0}}@keyframes cfadeout{to{opacity:0}}@keyframes cup{from{transform:translateY(100%)}}@keyframes cdown{to{transform:translateY(100%)}}
+@keyframes cmodal{from{opacity:0;transform:scale(.97)}}@keyframes cmodalout{to{opacity:0;transform:scale(.97)}}@keyframes cpop{from{opacity:0;transform:translateY(-4px)}}@keyframes cpopout{to{opacity:0;transform:translateY(-4px)}}
+.bg{animation:cfade var(--t-sheet) var(--ease-out)}.bg>.sheet{animation:cup var(--t-sheet) var(--ease-out)}.bg.mid>.sheet{animation:cmodal var(--t-pop) var(--ease-out)}
+.bg.out{animation:cfadeout var(--t-exit) var(--ease-out) forwards;pointer-events:none}.bg.out>.sheet{animation:cdown var(--t-exit) var(--ease-out) forwards}.bg.mid.out>.sheet{animation:cmodalout var(--t-exit) var(--ease-out) forwards}
+#toast{transform:none;translate:-50% 0;animation:cpop var(--t-pop) var(--ease-out)}#toast.out{animation:cpopout var(--t-exit) var(--ease-out) forwards}
+.btn,.wb,.chip{transition:scale var(--t-press) var(--ease-out)}.btn:active:not(:disabled),.wb:active:not(:disabled),.chip:active{scale:.97}
+@media(prefers-reduced-motion:reduce){.bg>.sheet,.bg.mid>.sheet,#toast{animation:cfade var(--t-pop) linear!important}.bg.out>.sheet,#toast.out{animation:cfadeout var(--t-exit) linear forwards!important}
+  .btn:active,.wb:active,.chip:active{scale:none}.psw::after{transition:none}}
+/* Scan screen: the camera fills the frame; the square marks where the QR goes */
+.vf{aspect-ratio:3/4;max-height:60vh;max-width:480px;border-radius:16px;background:#0B0E14;position:relative;overflow:hidden;display:grid;place-items:center;margin-top:16px}
+.vf::before{content:'';position:relative;z-index:1;width:58%;aspect-ratio:1;border-radius:20px;box-shadow:0 0 0 2000px rgba(11,14,20,.5);outline:2px solid #fff;outline-offset:-2px}
+.vf span{position:absolute;z-index:1;bottom:14px;left:12px;right:12px;text-align:center;color:#fff;font-weight:600;font-size:14px}
+.vf.off::before{display:none}

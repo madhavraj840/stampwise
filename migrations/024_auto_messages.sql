@@ -13,4 +13,8 @@ CREATE TABLE IF NOT EXISTS auto_sent(
   PRIMARY KEY(shop_id,customer_id,rule,k));
 CREATE INDEX IF NOT EXISTS auto_sent_recent ON auto_sent(shop_id,customer_id,created_at);
 ALTER TABLE shop_messages DROP CONSTRAINT IF EXISTS shop_messages_audience_check;
-ALTER TABLE shop_messages ADD CONSTRAINT shop_messages_audience_check CHECK (audience IN ('all','active','lapsed','ready','close','new'));
+ALTER TABLE shop_messages ADD CONSTRAINT shop_messages_audience_check CHECK (audience IN ('all','active','lapsed','ready','close','new','away','reg','pick'));
+-- "Choose people": the customers picked for one message
+ALTER TABLE shop_messages ADD COLUMN IF NOT EXISTS ids int[];
+-- the shop's own message ideas (the chips above the message box): [{name,text}], null = the built-in ones
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS msg_templates jsonb;

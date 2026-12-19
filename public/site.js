@@ -16,10 +16,10 @@ if(po){const slots=[...po.querySelectorAll('.slots i')],pc=$('#pc'),still=matchM
   po.addEventListener('click',give);po.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();give()}})}
 // phone menu: closing plays the circle back into the button before the menu really closes
 const mn=$('.menu');if(mn)mn.querySelector('summary').addEventListener('click',e=>{if(!mn.open||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  e.preventDefault();mn.classList.add('closing');setTimeout(()=>{mn.open=false;mn.classList.remove('closing')},400)});
+  e.preventDefault();mn.classList.add('closing');setTimeout(()=>{mn.open=false;mn.classList.remove('closing')},300)});
 // pricing: one price list, converted by the server into the visitor's currency (from their country)
 // the list only changes what is shown: Paddle charges in the currency of the country the shop is in
-const cs=$('#curs'),loadPrices=c=>fetch('/api/plans'+(c?'?cur='+c:'')).then(r=>r.json()).then(({currency,currencies,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0});
+const cs=$('#curs'),loadPrices=c=>fetch('/api/plans'+(c?'?cur='+c:'')).then(r=>r.json()).then(({currency,currencies,prices})=>{const f=new Intl.NumberFormat(undefined,{style:'currency',currency,currencyDisplay:'narrowSymbol',maximumFractionDigits:0});
   prices.forEach(p=>{const e=$(`.pr[data-plan="${p.plan}"]`);if(e)e.innerHTML=f.format(p.monthly)+' <small>/ month</small>'});
   if(!cs.options.length){let n;try{n=new Intl.DisplayNames(undefined,{type:'currency'})}catch(e){}cs.innerHTML=currencies.map(x=>`<option value="${x}">${x}${n?' · '+n.of(x):''}</option>`).join('')}
   cs.value=currency}).catch(()=>{});

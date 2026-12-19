@@ -193,6 +193,12 @@ app.delete('/api/me/push',C,h(async(req,res)=>{await q('delete from customer_pus
 app.patch('/api/me',C,h(async(req,res)=>{
   if(typeof req.body.marketing==='boolean')return res.json({customer:pubC(await one('update customers set marketing_ok=$2 where id=$1 returning *',[req.uid,req.body.marketing]))});
   const name=cleanName(req.body.name);if(name.length<2)throw err(400,'Name is too short');res.json({customer:pubC(await renameCustomer(req.uid,name))})}));
+// remove one card from my wallet (leave that shop): the card and its stamps go; rewards already given stay in the shop's history.
+// Scanning the shop's QR again starts a new card
+app.delete('/api/me/cards/:shop(\\d{1,9})',C,h(async(req,res)=>{
+  const r=await one(`with a as(update stamp_requests set status='declined',decided_at=now() where customer_id=$1 and shop_id=$2 and status='pending')
+    update cards set removed_at=now(),stamps=0,updated_at=now() where customer_id=$1 and shop_id=$2 and removed_at is null returning 1 ok`,[req.uid,+req.params.shop]);
+  if(!r)throw err(404,'This card was already removed');res.json({ok:true})}));
 // delete my account: name and number are erased; shops keep an anonymous record of rewards they gave
 app.delete('/api/me',C,h(async(req,res)=>{
   await q(`with a as(update cards set removed_at=now(),updated_at=now() where customer_id=$1),
@@ -237,7 +243,9 @@ async function decide(id,shopId,ok,amt=0,by=null){
   // ONE statement: decide the request, log the bill (optional), add its stamps (1, or n for bonus stamps), give every reward reached
   // or passed this cycle (once each, for the customer's level AFTER this bill), stop at card_size (a full card stays full until its
   // reward is redeemed), update the card counters and today's stats. Bonus stamps (welcome, birthday) are not visits
+  // spend rule (stamp cards, card_cfg.per>0): a visit with a logged bill earns 1 stamp per `per` spent (at least 1), in the shop's own currency
   const r=await one(`with r as(update stamp_requests q set status=$3,decided_at=now(),decided_by=$5,
+      n=case when $4::int>0 and q.source in('scan','qr','phone') then greatest(q.n,$4::int/coalesce(nullif((select (card_cfg->>'per')::int from shops where id=$2 and card_type='stamp'),0),2147483647)) else q.n end,
       cycle=(select cycles from cards c where c.customer_id=q.customer_id and c.shop_id=$2)
       where id=$1 and shop_id=$2 and status='pending' returning customer_id,n,source in('scan','qr','phone') visit),
     s as(select card_size from shops where id=$2),
@@ -355,11 +363,16 @@ app.get('/api/home',C,h(async(req,res)=>{
 const WALLET=(()=>{try{const id=process.env.GOOGLE_WALLET_ISSUER_ID,k=process.env.GOOGLE_WALLET_KEY;if(!id||!k)return null;
   const j=JSON.parse(Buffer.from(k,'base64').toString());return j.client_email&&j.private_key?{id,email:j.client_email,key:j.private_key}:null}catch{console.error('wallet: bad GOOGLE_WALLET_KEY');return null}})();
 const b64j=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+// the stamp row on the pass, as a picture (Google shows only text otherwise). Public: it holds only a colour and counts
+app.get('/api/wallet-hero.png',(req,res)=>{const c=String(req.query.c||''),s=+req.query.s,n=+req.query.n,r=String(req.query.r||'').split('.').filter(Boolean).map(Number);
+  if(!/^[0-9a-f]{6}$/i.test(c)||!Number.isInteger(s)||s<1||s>50||!Number.isInteger(n)||n<0||n>s||r.length>50||r.some(x=>!Number.isInteger(x)||x<1||x>s))return res.status(400).end();
+  res.set({'Content-Type':'image/png','Cache-Control':'public, max-age=31536000, immutable'}).send(require('./wallet-hero.js').heroPng(c,n,s,r))});
 app.get('/api/cards/:shopId(\\d{1,9})/wallet',C,limit('wallet',30,36e5,req=>req.uid),h(async(req,res)=>{
   if(!WALLET)throw err(404,'Google Wallet is not available yet');
   const c=await one(`select s.id,s.name,s.logo_ver,s.card_head_color,s.card_type,s.card_size,s.currency,k.stamps,k.balance,k.valid_until,cu.name cname
     from cards k join shops s on s.id=k.shop_id join customers cu on cu.id=k.customer_id where k.customer_id=$1 and k.shop_id=$2 and k.removed_at is null and s.status='active'`,[req.uid,+req.params.shopId]);
   if(!c)throw err(404,'Card not found');
+  const spots=()=>q('select distinct stamps_required n from rewards where shop_id=$1 and active and stamps_required<=$2 order by 1',[c.id,c.card_size]).then(r=>r.map(x=>x.n).join('.'));
   const base=BASE(req),cls=`${WALLET.id}.stampwise_shop_${c.id}`,t=c.card_type||'stamp';
   const pts={stamp:['Stamps',`${c.stamps} / ${c.card_size}`],points:['Points',String(c.balance)],prepaid:['Balance',new Intl.NumberFormat('en',{style:'currency',currency:c.currency||'INR',maximumFractionDigits:0}).format(c.balance)],
     pack:['Visits left',String(c.balance)],membership:['Member until',c.valid_until?new Date(c.valid_until).toISOString().slice(0,10):'Not started'],coupon:['Offer',+c.balance?'Used':'Ready'],levels:['Member','Level card']}[t];
@@ -368,6 +381,7 @@ app.get('/api/cards/:shopId(\\d{1,9})/wallet',C,limit('wallet',30,36e5,req=>req.
       programLogo:{sourceUri:{uri:c.logo_ver?`${base}/api/logo/${c.id}?v=${c.logo_ver}`:`${base}/wallet-logo.png`}}}],
     loyaltyObjects:[{id:`${WALLET.id}.stampwise_c${req.uid}_s${c.id}`,classId:cls,state:'ACTIVE',accountId:String(req.uid),accountName:c.cname,
       loyaltyPoints:{label:pts[0],balance:{string:pts[1]}},barcode:{type:'QR_CODE',value:custQr(req.uid),alternateText:'Show at the counter'},
+      ...(t==='stamp'?{heroImage:{sourceUri:{uri:`${base}/api/wallet-hero.png?c=${(c.card_head_color||'#122D40').slice(1)}&s=${c.card_size}&n=${Math.min(c.stamps,c.card_size)}&r=${await spots()}`},contentDescription:{defaultValue:{language:'en',value:`${c.stamps} of ${c.card_size} stamps`}}}}:{}),
       linksModuleData:{uris:[{uri:`${base}/card#card/${c.id}`,description:'Open your card'}]}}]}}].map(b64j).join('.');
   const sig=crypto.sign('RSA-SHA256',Buffer.from(jwt),WALLET.key).toString('base64url');
   res.json({url:'https://pay.google.com/gp/v/save/'+jwt+'.'+sig});
@@ -520,7 +534,7 @@ app.post('/api/paddle/webhook',h(async(req,res)=>{const sec=process.env.PADDLE_W
   const e=req.body;if(String(e.event_type).startsWith('subscription.')&&e.data?.id)await syncSub(e.data.id,null);res.json({ok:true})}));
 app.get('/api/plans',h(async(req,res)=>{const r=await getRates(),want=String(req.query.cur||CUR_OF[String(req.headers['x-vercel-ip-country']||'').toUpperCase()]||'USD').toUpperCase(),cur=r[want]?want:'USD';
   res.set('Cache-Control','private, no-store').json({currency:cur,currencies:Object.keys(PADDLE?.amounts||r).filter(c=>r[c]).sort(),prices:(await prices()).map(p=>({plan:p.plan,usd:p.monthly,monthly:PADDLE?.amounts[cur]?PADDLE.amounts[cur][RANK.indexOf(p.plan)]:cur==='USD'?p.monthly:roundUp(p.monthly*r[cur])})),limits:PLANS})}));
-const ME='agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
+const ME='msg_templates,agreed_ver,id,slug,code,name,card_type,card_cfg,lat,lng,email,phone,address,hours,card_size,stamp_icon,stamp_color,card_head_color,card_body_ver,stamp_img_ver,wa_templates,auto_approve,multi_per_day,fraud_limits,stamp_expiry_months,welcome_stamps,birthday_stamps,referral_stamps,referral_max,plan,trial_ends,paid_until,paused,status,review_url,instagram,whatsapp,logo_ver,country,currency,timezone,created_at,paddle_sub';
 /* the dashboard keeps its own copy of customers and rewards given, and asks only for rows changed since its last sync.
    A quiet shop's poll returns almost nothing. c / l = cursors (last change seen); 5 s overlap covers transactions committing late */
 app.get('/api/shop/sync',SC0,h(async(req,res)=>{
@@ -589,6 +603,7 @@ function cardCfg(type,c){c=c&&typeof c==='object'?c:{};const t=v=>String(v||'').
     case 'membership':return{months:[1,3,6,12].includes(+c.months)?+c.months:1,price:int(c.price,0,1e7,0),perk:t(c.perk)};
     case 'pack':return{visits:int(c.visits,2,100,10),price:int(c.price,0,1e7,0)};
     case 'coupon':return{offer:t(c.offer)||'20% off your next visit',days:int(c.days,1,365,30)};
+    case 'stamp':return{per:int(c.per,1,1e7,0)}; // 0 = 1 stamp a visit whatever the bill
     default:return{}}}
 const TYPES=['stamp','points','levels','prepaid','membership','pack','coupon'];
 app.put('/api/shop/card-type',S,h(async(req,res)=>{const t=req.body?.card_type;if(!TYPES.includes(t))throw err(400,'Pick a card type');
@@ -708,6 +723,14 @@ app.post('/api/shop/requests/approve-all',SC,h(async(req,res)=>{
 /* ---- the counter: the shop gives a stamp by the customer's phone number (creates the customer if new) or by scanning
    their card QR. Same limits as a scan (one a day unless the shop allows more). A customer's waiting scan is approved instead ---- */
 const waitingRewards=(c,s)=>q("select id,title,code from claims where customer_id=$1 and shop_id=$2 and status='earned' order by id",[c,s]);
+/* the counter's Camera and phone search: who is it and what is on their card. Changes nothing: the stamp or reward is a second tap */
+app.post('/api/shop/find',SC,limit('find',900,36e5,req=>req.uid),h(async(req,res)=>{const b=req.body||{},s=await one('select id,country,card_size from shops where id=$1',[req.uid]);let c;
+  if(b.qr!=null)c=await custFromQr(b.qr);
+  else{const p=normPhone(b.phone,s.country);if(!p)throw err(400,'Enter a valid mobile number');c=await one('select id,name,status from customers where phone=$1',[p]);
+    if(!c)throw err(404,'New customer: enter their name to create the card','NEW')}
+  if(!c||c.status!=='active')throw err(404,c?'This customer account is blocked or deleted':'Customer not found');
+  const k=await one("select stamps,visits,balance::int balance,to_char(valid_until,'YYYY-MM-DD') valid_until from cards where customer_id=$1 and shop_id=$2 and removed_at is null",[c.id,s.id]);
+  res.json({customer:{id:c.id,name:c.name,new:!k},card:k,card_size:s.card_size,waiting:await waitingRewards(c.id,s.id)})}));
 app.post('/api/shop/stamp',SC,limit('give',600,36e5,req=>req.uid),h(async(req,res)=>{
   const b=req.body||{},s=await one('select * from shops where id=$1',[req.uid]),amt=money(b.amount);
   if(s.paused)throw err(409,'Your program is paused. Resume it to give stamps.');
@@ -836,17 +859,17 @@ app.delete('/api/shop/purchases/:id(\\d{1,9})',S,h(async(req,res)=>{
     select amount from p`,[+req.params.id,req.uid]);
   if(!r)throw err(404,'Already deleted');res.json({ok:true});
 }));
-/* ---- card background picture (the header is always the triangle pattern, drawn in CSS): shrunk in the shop's browser, checked here like the logo ---- */
-const CARD_VER={head:'card_head_ver',body:'card_body_ver',stamp:'stamp_img_ver'};
+/* ---- card background photo and own stamp picture: shrunk in the shop's browser, checked here like the logo ---- */
+const CARD_VER={body:'card_body_ver',stamp:'stamp_img_ver'};
 app.put('/api/shop/card-image/:kind(body|stamp)',S,limit('cimg',30,864e5,req=>req.uid),express.raw({type:()=>true,limit:'120kb'}),h(async(req,res)=>{
   const b=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0),t=IMG.find(([,ok])=>ok(b));if(!t)throw err(400,'Use a JPG, PNG or WebP image');const v=CARD_VER[req.params.kind];
   const r=await one(`with i as(insert into shop_card_images values($1,$2,$3,$4) on conflict(shop_id,kind) do update set type=excluded.type,img=excluded.img)
     update shops set ${v}=${v}+1 where id=$1 returning ${v} ver`,[req.uid,req.params.kind,t[0],b]);
   res.json({ver:r.ver});
 }));
-app.delete('/api/shop/card-image/:kind(head|body|stamp)',S,h(async(req,res)=>{const v=CARD_VER[req.params.kind];
+app.delete('/api/shop/card-image/:kind(body|stamp)',S,h(async(req,res)=>{const v=CARD_VER[req.params.kind];
   await q(`with i as(delete from shop_card_images where shop_id=$1 and kind=$2) update shops set ${v}=0 where id=$1`,[req.uid,req.params.kind]);res.json({ok:true})}));
-app.get('/api/card-img/:id(\\d{1,9})/:kind(head|body|stamp)',h(async(req,res)=>{
+app.get('/api/card-img/:id(\\d{1,9})/:kind(body|stamp)',h(async(req,res)=>{
   const l=await one('select type,img from shop_card_images where shop_id=$1 and kind=$2',[+req.params.id,req.params.kind]);if(!l)return res.status(404).end();
   res.set('Cache-Control','public, max-age=31536000, immutable').type(l.type).send(l.img);
 }));
@@ -938,9 +961,13 @@ app.post('/api/shop/agree',S0,h(async(req,res)=>{if(req.body?.version!==LEGAL_VE
   await agree(req,req.uid,'prompt');res.json({ok:true,version:LEGAL_VER})}));
 app.post('/api/shop/logout-all',S0,h(async(req,res)=>{startSession(res,'shop',await one('update shops set token_ver=token_ver+1 where id=$1 returning id,token_ver',[req.uid]));res.json({ok:true})}));
 /* ---- notifications composer: who can be reached, and sending (owner only). 2 a week, never at night (shop's time 9:00 to 21:00) ---- */
-const AUD={all:'true',active:"k.last_visit>now()-interval '30 days'",lapsed:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",
-  ready:"exists(select 1 from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned')",
-  close:"(select s.card_type='stamp' and s.card_size-k.stamps between 1 and 2 from shops s where s.id=k.shop_id)",new:"k.created_at>now()-interval '14 days'"};
+// who gets a message. pick = the customers the shop chose ($2, a list of ids). active/lapsed/ready: messages planned before Design D
+const AUD={all:'true',away:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",
+  close:"(select s.card_type='stamp' and s.card_size-k.stamps between 1 and 2 from shops s where s.id=k.shop_id)",new:"k.created_at>now()-interval '30 days'",
+  reg:"k.visits>=3 and k.last_visit>now()-interval '60 days'",pick:'k.customer_id=any($2::int[])',
+  active:"k.last_visit>now()-interval '30 days'",lapsed:"coalesce(k.last_visit,k.created_at)<=now()-interval '30 days'",
+  ready:"exists(select 1 from claims l where l.customer_id=k.customer_id and l.shop_id=k.shop_id and l.status='earned')"};
+const AUD_D=['all','away','close','new','reg','pick'];
 // push one payload to many phones in batches of 100; dead subscriptions are removed. Returns how many phones got it
 async function pushMany(subs,payload){let ok=0;
   // ponytail: one request sends to all phones; a queue is needed past ~20k subscribers (Vercel time limit)
@@ -948,8 +975,8 @@ async function pushMany(subs,payload){let ok=0;
     .then(()=>ok++,e=>(e.statusCode===404||e.statusCode===410)&&q('delete from customer_push where endpoint=$1',[p.endpoint]))));
   return ok}
 async function sendMsg(m,name){
-  const subs=await q(`select p.endpoint,p.p256dh,p.auth ${REACH.replace('from cards k','from cards k join customer_push p on p.customer_id=k.customer_id')} and ${AUD[m.audience]} limit 20000`,[m.shop_id]);
-  const ok=await pushMany(subs,JSON.stringify({t:'msg',title:name+': '+m.title,body:m.body,url:'/card#card/'+m.shop_id}));
+  const subs=await q(`select p.endpoint,p.p256dh,p.auth ${REACH.replace('from cards k','from cards k join customer_push p on p.customer_id=k.customer_id')} and ${AUD[m.audience]} limit 20000`,[m.shop_id,m.ids||[]]);
+  const ok=await pushMany(subs,JSON.stringify({t:'msg',title:m.title?name+': '+m.title:name,body:m.body,url:'/card#card/'+m.shop_id}));
   await q("update shop_messages set reached=$2,status='sent' where id=$1",[m.id,ok]);return ok}
 /* automatic messages: each rule picks customers by a condition; k makes each occasion unique, so nobody gets the same one twice.
    A customer gets at most one automatic message every 3 days (all rules together) */
@@ -965,7 +992,7 @@ async function msgTick(id){if(!webpush)return;
   const s=await one(`update shops set auto_at=now() where id=$1 and (auto_at is null or auto_at<now()-interval '10 minutes') and status='active' and not paused
     and extract(hour from now() at time zone timezone) between 9 and 20 returning name,auto_msgs`,[id]);
   if(!s||!(await limitsOf(id)).msgs)return;
-  for(const m of await q("update shop_messages set status='sent' where shop_id=$1 and status='scheduled' and send_at<=now() returning id,shop_id,title,body,audience",[id]))await sendMsg(m,s.name);
+  for(const m of await q("update shop_messages set status='sent' where shop_id=$1 and status='scheduled' and send_at<=now() returning id,shop_id,title,body,audience,ids",[id]))await sendMsg(m,s.name);
   for(const[r,a]of Object.entries(AUTO)){const o=s.auto_msgs?.[r];if(!o?.on)continue;
     const subs=await q(`with x as(select k.customer_id,${a.k} key from cards k join customers c on c.id=k.customer_id join shops s on s.id=k.shop_id
         where k.shop_id=$1 and k.removed_at is null and c.status='active' and c.marketing_ok and exists(select 1 from customer_push p where p.customer_id=c.id) and ${a.w}
@@ -976,27 +1003,34 @@ async function msgTick(id){if(!webpush)return;
 app.put('/api/shop/auto',S,h(async(req,res)=>{const b=req.body||{},r=b.rule;if(!AUTO[r])throw err(400,'Unknown message');
   const v={on:!!b.on,b:String(b.b||'').trim().slice(0,160)};
   const m=await one(`update shops set auto_msgs=auto_msgs||jsonb_build_object($2::text,$3::jsonb) where id=$1 returning auto_msgs`,[req.uid,r,JSON.stringify(v)]);res.json({auto:m.auto_msgs})}));
+// the shop's own message ideas: up to 12 {name,text}; null puts the built-in ones back
+app.put('/api/shop/msg-templates',S,h(async(req,res)=>{const t=req.body?.templates;
+  const v=t==null?null:(Array.isArray(t)?t:[]).slice(0,12).map(x=>({name:String(x?.name||'').trim().slice(0,30),text:String(x?.text||'').trim().slice(0,240)})).filter(x=>x.name&&x.text.length>1);
+  await q('update shops set msg_templates=$2 where id=$1',[req.uid,v&&JSON.stringify(v)]);res.json({templates:v})}));
 app.delete('/api/shop/notify/:id',S,h(async(req,res)=>{
   const m=await one("update shop_messages set status='cancelled' where id=$1 and shop_id=$2 and status='scheduled' returning id",[+req.params.id||0,req.uid]);
   if(!m)throw err(404,'That message was already sent');res.json({ok:true})}));
 const REACH=`from cards k join customers c on c.id=k.customer_id where k.shop_id=$1 and k.removed_at is null and c.status='active' and c.marketing_ok
   and exists(select 1 from customer_push p where p.customer_id=c.id)`;
 app.get('/api/shop/notify',S,h(async(req,res)=>{const [n,list]=await Promise.all([
-  one(`select ${Object.entries(AUD).map(([k,w])=>`count(*) filter(where ${w})::int "${k}"`).join(',')},(select count(*)::int from cards where shop_id=$1 and removed_at is null) total ${REACH}`,[req.uid]),
-  q("select id,title,body,audience,reached,status,send_at,created_at from shop_messages where shop_id=$1 and status<>'cancelled' order by id desc limit 10",[req.uid])]);
+  one(`select ${AUD_D.filter(k=>k!=='pick').map(k=>`count(*) filter(where ${AUD[k]})::int "${k}"`).join(',')},(select count(*)::int from cards where shop_id=$1 and removed_at is null) total ${REACH}`,[req.uid]),
+  q("select id,title,body,audience,reached,status,send_at,created_at,cardinality(ids) picked from shop_messages where shop_id=$1 and status<>'cancelled' order by id desc limit 10",[req.uid])]);
   const used=list.filter(m=>Date.now()-new Date(m.created_at)<7*864e5).length,L=await limitsOf(req.uid),a=await one('select auto_msgs,timezone from shops where id=$1',[req.uid]);
   res.json({reach:n,list,left:Math.max(0,L.msgs-used),week:L.msgs,plan:L.plan,push:!!webpush,tz:a.timezone,
     auto:Object.entries(AUTO).map(([k,v])=>({k,t:v.t,def:v.b,on:!!a.auto_msgs[k]?.on,b:a.auto_msgs[k]?.b||''}))})}));
 app.post('/api/shop/notify',S,limit('notify',10,36e5,req=>req.uid),h(async(req,res)=>{
-  const b=req.body||{},title=String(b.title||'').trim().slice(0,50),body=String(b.body||'').trim().slice(0,160),a=AUD[b.audience]?b.audience:null;
+  const b=req.body||{},title=String(b.title||'').trim().slice(0,50),body=String(b.body||'').trim().slice(0,240),a=AUD_D.includes(b.audience)?b.audience:null;
   if(!webpush)throw err(503,'Notifications are not set up on this server yet.');
-  if(title.length<2||body.length<2)throw err(400,'Write a title and a message');if(!a)throw err(400,'Pick who gets it');
+  if(body.length<2)throw err(400,'Write the message');if(!a)throw err(400,'Pick who gets it');
+  // chosen people: only this shop's own customers count (checked when it is sent: AUD.pick joins on the shop's cards)
+  const ids=a==='pick'?[...new Set((Array.isArray(b.ids)?b.ids:[]).map(Number).filter(n=>Number.isInteger(n)&&n>0))].slice(0,5000):null;
+  if(a==='pick'&&!ids.length)throw err(400,'Choose at least one person');
   const at=b.send_at?new Date(b.send_at):null;if(at&&!(at>Date.now()&&at<Date.now()+30*864e5))throw err(400,'Pick a time in the next 30 days');
   const s=await one(`select name,extract(hour from coalesce($2::timestamptz,now()) at time zone timezone)::int h,(select count(*)::int from shop_messages where shop_id=$1 and status<>'cancelled' and created_at>now()-interval '7 days') wk from shops where id=$1`,[req.uid,at]);
   const L=await limitsOf(req.uid);if(!L.msgs)throw err(402,'Notifications come with the Growth plan. See Plan & billing.');
   if(s.wk>=L.msgs)throw err(429,`You can send ${L.msgs} messages a week. Customers who get too many turn notifications off.`);
   if(s.h<9||s.h>=21)throw err(409,'Messages can be sent between 9:00 and 21:00 your time, so nobody is woken up.');
-  const m=await one('insert into shop_messages(shop_id,title,body,audience,reached,status,send_at) values($1,$2,$3,$4,0,$5,$6) returning id,shop_id,title,body,audience',[req.uid,title,body,a,at?'scheduled':'sent',at]);
+  const m=await one('insert into shop_messages(shop_id,title,body,audience,reached,status,send_at,ids) values($1,$2,$3,$4,0,$5,$6,$7) returning id,shop_id,title,body,audience,ids',[req.uid,title,body,a,at?'scheduled':'sent',at,ids]);
   if(at)return res.json({scheduled:true});
   res.json({reached:await sendMsg(m,s.name)});
 }));

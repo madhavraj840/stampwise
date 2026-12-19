@@ -6,7 +6,7 @@ const I=require('../public/icons.js');Object.assign(global,I);
 const {CARD_TYPES:T,CARD_ORDER,swCard,cardInk,CARD_CSS}=require('../public/cards.js');
 const QR=require('../public/vendor/qrcode-generator-1.4.4.js');
 const {TRIAL_DAYS}=require('../public/plans.js');
-const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261218b';
+const OUT=path.join(__dirname,'..','public'),SITE='https://loyalty.bunkwise.in',V='20261219c';
 const GTM='GTM-W78Z55P6'; // Google tag (GA4). Public pages only: app pages carry private links
 const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pages=[];

@@ -6,9 +6,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let lastBtn=null,lastAt=0,saving=0;
 addEventListener('click',e=>{const b=e.target.closest?.('button');if(b){lastBtn=b;lastAt=Date.now()}},true);
 async function api(url,method='GET',body){
-  let b=null,bar,was;
+  let b=null,bar,was,bt,shown=0;
   if(method!=='GET'){
-    if(Date.now()-lastAt<1500&&lastBtn?.isConnected&&!lastBtn.classList.contains('busy')){b=lastBtn;was=b.disabled;b.disabled=true;b.classList.add('busy');b.setAttribute('aria-busy','true');if(b.dataset.busy){b.dataset.was=b.innerHTML;b.textContent=b.dataset.busy}}
+    // the button is disabled at once (no double submit); its spinner only shows after 0.3 s, and once shown it stays 0.5 s, so it never flashes
+    if(Date.now()-lastAt<1500&&lastBtn?.isConnected&&!lastBtn.classList.contains('busy')&&!lastBtn.disabled){b=lastBtn;was=b.disabled;b.disabled=true;b.setAttribute('aria-busy','true');
+      bt=setTimeout(()=>{shown=Date.now();b.classList.add('busy');if(b.dataset.busy){b.dataset.was=b.innerHTML;b.textContent=b.dataset.busy}},300)}
     saving++;bar=setTimeout(()=>document.documentElement.classList.add('saving'),300);
   }
   try{
@@ -18,14 +20,16 @@ async function api(url,method='GET',body){
     return d;
   }finally{
     if(bar){clearTimeout(bar);if(!--saving)document.documentElement.classList.remove('saving')}
-    if(b){b.disabled=was;b.classList.remove('busy');b.removeAttribute('aria-busy');if(b.dataset.was!=null){b.innerHTML=b.dataset.was;delete b.dataset.was}}
+    if(b){clearTimeout(bt);if(shown&&Date.now()-shown<500)await new Promise(r=>setTimeout(r,500-(Date.now()-shown)));b.disabled=was;b.classList.remove('busy');b.removeAttribute('aria-busy');if(b.dataset.was!=null){b.innerHTML=b.dataset.was;delete b.dataset.was}}
   }
 }
 // a full-screen "Loading…" for the first load, so a slow network never shows a blank page
 const loadingView=(t='Loading…')=>`<div class="loadview" role="status"><span class="spin"></span>${esc(t)}</div>`;
-function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(t.t);t.t=setTimeout(()=>t.hidden=true,3200)}
+function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;t.hidden=false;t.classList.remove('out');clearTimeout(t.t);clearTimeout(t.o);
+  t.t=setTimeout(()=>{t.classList.add('out');t.o=setTimeout(()=>{t.hidden=true;t.classList.remove('out')},180)},3200)}
 function sheet(html,mid){closeSheet();const b=document.createElement('div');b.className='bg'+(mid?' mid':'');b.id='sheet';b.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><button class="back x" aria-label="Close" onclick="closeSheet()" style="padding:0 10px">${ic('x',22)}</button>${html}</div>`;b.onclick=e=>{if(e.target===b)closeSheet()};document.body.append(b)}
-const closeSheet=()=>$('#sheet')?.remove();
+// closing: the sheet gives up its id at once (a new one can open, nothing finds the old one), plays a short exit, then goes
+const closeSheet=()=>{const b=$('#sheet');if(!b)return;b.id='';b.inert=true;b.classList.add('out');setTimeout(()=>b.remove(),180)};
 /* ---- countries (countries.js): pickers, phone numbers, money ---- */
 const cName=cc=>{try{return new Intl.DisplayNames(undefined,{type:'region'}).of(cc)}catch{return cc}};
 const countryOpts=(sel,dial)=>COUNTRIES.map(c=>[c,cName(c.cc)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([c,n])=>`<option value="${c.cc}" ${c.cc===sel?'selected':''}>${esc(n)}${dial?' +'+c.dial:''}</option>`).join('');
@@ -88,38 +92,25 @@ async function shrinkImg(f,w,h=w,max=58e3){const im=new Image();im.src=URL.creat
   c.getContext('2d').drawImage(im,(im.width-w*k)/2,(im.height-h*k)/2,w*k,h*k,0,0,w,h);URL.revokeObjectURL(im.src);
   let b=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!b||b.type!=='image/webp'||b.size>max)b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return b}
 /* one stamp impression: double ring + shop glyph, slightly rotated and offset like a real hand stamp */
-function stampImg(name,i=0){
-  const r=((i*53)%17)-8,dx=(((i*29)%7)-3)*.7,dy=(((i*41)%7)-3)*.7,o=(.86+((i*13)%10)/70).toFixed(2);
-  return `<span class="stampimg" style="--r:${r}deg;--dx:${dx}%;--dy:${dy}%;--o:${o}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" stroke-width="1.4"/><svg x="26" y="26" width="48" height="48" viewBox="0 0 256 256" fill="currentColor">${STAMP[name]||STAMP.star}</svg></svg></span>`;
-}
-/* ---- the printed stamp card, shared by the customer app and the shop's preview. Reward spots are buttons:
-   tap = name of a global function, called as tap(shopId, rewardId, button). Stamped reward spots are gold while the
-   reward waits and green once redeemed (c.claims = rewards waiting, c.redeemed = reward ids redeemed on this card) ---- */
-const cols=n=>n<=5?n:n<=8?4:n<=10?5:6;
-const ink=c=>/^#[0-9a-f]{6}$/i.test(c.stamp_color||'')?`--stamp:${c.stamp_color};`:''; // checked again: it goes into a style attribute
+/* ---- the stamp card, shared by the customer app and the shop's previews: the same simple card as the other 6 types (swCard in cards.js),
+   with live spots. With tap (the name of a global function) reward spots are buttons, called as tap(shopId, rewardId, button).
+   A stamped reward spot is gold while the reward waits and green once redeemed (c.claims = rewards waiting, c.redeemed = reward ids redeemed) ---- */
 const rewardImg=r=>r.img_ver?`/api/reward-img/${r.id}?v=${r.img_ver}`:'';
-// the shop's own stamp picture when it uploaded one, otherwise the built-in design
-const stampSrc=c=>`/api/card-img/${+c.shop_id}/stamp?v=${+c.stamp_img_ver}`,stampOf=(c,i)=>c.stamp_img_ver?`<span class="stampimg own" style="--r:${((i*53)%17)-8}deg"><img alt="" src="${stampSrc(c)}"></span>`:stampImg(c.stamp_icon,i);
-const slots=(c,tap)=>`<div class="slots" style="grid-template-columns:repeat(${cols(c.card_size)},1fr)">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
-  if(rws.length&&!wait){const live=on&&rws.find(r=>c.claims.some(l=>l.reward_id===r.id)),done=on&&!live&&rws.find(r=>(c.redeemed||[]).includes(r.id)),r=live||done||rws[0];
-    const T=tap?'button':'div';return `<${T} class="slot ${on?(live?'gold':done?'done':''):'gift'}" data-r="${r.id}" ${tap?`onclick="${tap}(${c.shop_id},${r.id},this)"`:''} aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${on?stampImg('gift',i):ic('gift',22)}</${T}>`}
-  return `<div class="slot ${rws.length?'gift':''} ${wait?'wait':''}" ${on?`aria-label="Stamp ${n}, collected"`:`aria-label="Spot ${n}${wait?', waiting for approval':''}"`}>${on?stampOf(c,i):wait?ic('hourglass',22):`<span class="ghost">${c.stamp_img_ver?`<img class="simg" alt="" src="${stampSrc(c)}">`:glyph(c.stamp_icon,24)}</span>`}</div>`}).join('')}</div>`;
-/* ---- the shop's card look: header colour with the triangle pattern (CSS), background picture (veiled so stamps read).
-   Customers above Regular get lv1..lv4 (their level's rank): the triangles move, glow and shine more at each level.
-   Colours and badges are checked again here because they go into style and class attributes. ---- */
 const hexOk=h=>/^#[0-9a-f]{6}$/i.test(h||'');
-const lightHex=h=>{const n=parseInt(h.slice(1),16);return .299*(n>>16)+.587*(n>>8&255)+.114*(n&255)>165};
-const headLook=c=>{const h=hexOk(c.card_head_color)?c.card_head_color:'';
-  return {cls:(h&&lightHex(h)?' light':'')+(c.tier?` lv${Math.min(4,Math.max(1,+c.tier.rank||1))} t-${badgeOf(c.tier)}`:''),style:h?`background-color:${h};`:''}};
-const bodyLook=c=>{const img=c.card_body_ver?`/api/card-img/${+c.shop_id}/body?v=${+c.card_body_ver}`:'';
-  return img?`background-image:linear-gradient(rgba(246,248,247,.8),rgba(246,248,247,.8)),url('${img}');background-size:cover;background-position:center;`:''};
+const stampSrc=c=>`/api/card-img/${+c.shop_id}/stamp?v=${+c.stamp_img_ver}`;
+const spots=(c,tap)=>{const mark=c.stamp_img_ver?`<img alt="" src="${stampSrc(c)}">`:glyph(c.stamp_icon||'star',18);
+  return `<div class="wc-dots" style="--n:${Math.min(c.card_size,10)}">${Array.from({length:c.card_size},(_,i)=>{const n=i+1,on=n<=c.stamps,wait=!on&&n===c.stamps+1&&c.pending,rws=c.rewards.filter(r=>r.stamps_required===n);
+    if(rws.length&&!wait){const live=on&&rws.find(r=>c.claims.some(l=>l.reward_id===r.id)),done=on&&!live&&rws.find(r=>(c.redeemed||[]).includes(r.id)),r=live||done||rws[0],T=tap?'button':'i';
+      return `<${T} class="gift${on?' on':''}${live?' gold':done?' done':''}" data-r="${r.id}" ${tap?`type="button" onclick="${tap}(${+c.shop_id},${+r.id},this)"`:'role="img"'} aria-label="${on?`Stamp ${n}: ${esc(r.title)}, ${live?'reward ready':done?'reward redeemed':'collected'}`:`Spot ${n}, reward: ${esc(r.title)}`}">${ic('gift',16)}</${T}>`}
+    return `<i role="img" class="${on?'on':''}${wait?'wait':''}" aria-label="${on?`Stamp ${n}, collected`:`Spot ${n}${wait?', waiting for approval':''}`}">${on?mark:wait?ic('hourglass',14):''}</i>`}).join('')}</div>`};
 const BADGES=['silver','gold','platinum','diamond','rose','emerald'];
 // a level IS its badge: its name is the badge's name (Gold, Diamond...)
 const badgeOf=t=>BADGES.includes(t?.badge)?t.badge:'gold',bname=t=>badgeOf(t)[0].toUpperCase()+badgeOf(t).slice(1);
 // lowest level: no badge. Everyone above: "<Badge> member"
 const tierBadge=c=>c.tier?`<span class="tierbadge b-${badgeOf(c.tier)}">${ic('trophy',13)}${bname(c.tier)} member</span>`:'';
-const stampCard=(c,name,tap)=>{const h=headLook(c);return `<article class="pcard" style="${ink(c)}${bodyLook(c)}"><div class="pcard-head${h.cls}" style="${h.style}"><span class="k">Loyalty card</span><h2>${esc(c.name)}</h2>${tierBadge(c)}</div><div class="pcard-body">${slots(c,tap)}</div>
-  <div class="pcard-foot"><span>${esc(name)}</span><span>${Math.min(c.stamps,c.card_size)} / ${c.card_size}</span></div></article>`};
+const stampCard=(c,name,tap)=>{const r=c.rewards.find(r=>r.stamps_required>c.stamps)||c.rewards[c.rewards.length-1];
+  return swCard({type:'stamp',shop:c.name,name,color:hexOk(c.card_head_color)?c.card_head_color:'',logo:c.logo_ver?`/api/logo/${+c.shop_id}?v=${+c.logo_ver}`:'',
+    bg:c.card_body_ver?`/api/card-img/${+c.shop_id}/body?v=${+c.card_body_ver}`:'',kv:`${Math.min(c.stamps,c.card_size)} / ${c.card_size}`,foot:r?r.title:'',badge:tierBadge(c),body:spots(c,tap)})};
 // the reward's picture when the shop added one, otherwise the gift icon
 const rewardHero=(r,label)=>`<div class="reward-hero">${r.img_ver?`<img class="rimg" alt="" src="${rewardImg(r)}">`:`<span class="big">${ic('gift',30)}</span>`}<div><span class="lbl">${esc(label)}</span><h3>${esc(r.title)}</h3></div></div>`;
 function glowSlot(b){if(!b)return;b.classList.remove('glow');void b.offsetWidth;b.classList.add('glow');clearTimeout(b.gt);b.gt=setTimeout(()=>b.classList.remove('glow'),1300)}
@@ -136,17 +127,23 @@ async function qrSvg(text,px=240){await loadScript('/vendor/qrcode-generator-1.4
   const n=q.getModuleCount(),m=2,c=n+m*2;let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x+m} ${y+m}h1v1h-1z`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${c} ${c}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${c}" height="${c}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
 /* ---- camera QR scanner: the browser's own detector where it exists (Chrome/Android), jsQR everywhere else (iPhone) ---- */
-async function scanCamera(onCode,onFail){
-  const v=document.createElement('video');v.setAttribute('playsinline','');v.muted=true;v.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:70;background:#000';
+async function qrDetector(v){
+  if('BarcodeDetector' in window){const d=new BarcodeDetector({formats:['qr_code']});return async()=>(await d.detect(v))[0]?.rawValue}
+  await loadScript('/vendor/jsqr-1.4.0.js');const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+  return async()=>{const w=Math.min(640,v.videoWidth),hh=Math.round(v.videoHeight*w/v.videoWidth);if(!w)return;c.width=w;c.height=hh;g.drawImage(v,0,0,w,hh);return jsQR(g.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:'dontInvert'})?.data}}
+// host: an element to show the camera inside (the counter's viewfinder) instead of full screen. Returns stop()
+async function scanCamera(onCode,onFail,host){
+  const v=document.createElement('video');v.setAttribute('playsinline','');v.muted=true;v.style.cssText=host?'position:absolute;inset:0;width:100%;height:100%;object-fit:cover':'position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:70;background:#000';
+  if(host){let on=true,st;host.prepend(v);const stop=()=>{on=false;st?.getTracks().forEach(t=>t.stop());v.remove()};host._stop=stop;
+    try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});if(!on)return stop();v.srcObject=st;await v.play();const detect=await qrDetector(v);
+      let last=0;(async function tick(t){if(!on||!v.isConnected)return stop();if(t-last>150){last=t;try{const r=await detect();if(r){stop();return onCode(r)}}catch{}}requestAnimationFrame(tick)})(0)}catch{stop();onFail&&onFail()}
+    return stop}
   const x=document.createElement('button');x.className='back';x.innerHTML=ic('x',22)+'<span>Close</span>';x.style.cssText='position:fixed;top:16px;left:16px;z-index:71';
   const tip=document.createElement('div');tip.textContent='Point the camera at the QR code';tip.style.cssText='position:fixed;bottom:28px;left:16px;right:16px;z-index:71;text-align:center;color:#fff;font-weight:700;text-shadow:0 1px 3px #000';
   document.body.append(v,x,tip);let st,on=true;const stop=()=>{on=false;st?.getTracks().forEach(t=>t.stop());v.remove();x.remove();tip.remove()};x.onclick=stop;
   try{
     st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=st;await v.play();
-    let detect;
-    if('BarcodeDetector' in window){const d=new BarcodeDetector({formats:['qr_code']});detect=async()=>(await d.detect(v))[0]?.rawValue}
-    else{await loadScript('/vendor/jsqr-1.4.0.js');const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
-      detect=async()=>{const w=Math.min(640,v.videoWidth),hh=Math.round(v.videoHeight*w/v.videoWidth);if(!w)return;c.width=w;c.height=hh;g.drawImage(v,0,0,w,hh);return jsQR(g.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:'dontInvert'})?.data}}
+    const detect=await qrDetector(v);
     let last=0;(async function tick(t){if(!on)return;if(t-last>150){last=t;try{const r=await detect();if(r){stop();return onCode(r)}}catch{}}requestAnimationFrame(tick)})(0);
   }catch{stop();onFail&&onFail()}
 }

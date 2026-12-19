@@ -83,37 +83,11 @@ textarea{min-height:120px}
 .nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
 .nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;font-size:13px;font-weight:600;text-decoration:none;color:var(--mu);border-top:3px solid transparent}
 .nav a.on{color:var(--brand);border-top-color:var(--brand)}
-
-/* ================= the physical stamp card ================= */
-.pcard{position:relative;border-radius:16px;overflow:hidden;color:var(--ink);
-  background-color:#F6F8F7;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .25 0 0 0 0 .3 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  border:1px solid #BFC9CF;
-  box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 2px 3px rgba(20,33,44,.12),0 14px 28px -10px rgba(20,33,44,.38)}
-.pcard-head{position:relative;background:#17283A;color:#fff;padding:16px 56px 14px 18px}
-.pcard-head .k{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#A9B8C6}
-.pcard-head h2{font-size:22px;margin-top:4px;overflow-wrap:anywhere}
-.pcard-head::after{content:"";position:absolute;right:16px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--bg);box-shadow:inset 0 2px 3px rgba(0,0,0,.35)} /* punched hole */
-.pcard-body{padding:18px 16px 14px}
-.slots{display:grid;gap:10px 8px}
-.slot{position:relative;aspect-ratio:1;border-radius:50%;border:1.5px solid var(--line-d);display:grid;place-items:center;font:500 13px var(--mono);color:var(--mu);background:rgba(255,255,255,.55)}
-.slot.gift{border:2px dashed var(--brand);color:var(--brand);background:rgba(216,236,229,.55)}
-.slot.gift small{position:absolute;bottom:-1px;font:600 10px var(--mono);line-height:1}
-.slot.wait{border:2px dashed #B7791A;color:#8A5300;background:rgba(251,235,198,.6)}
-/* patchy ink: one small noise image, drawn once and shared by every stamp (a live SVG filter on each stamp was slow on phones) */
-.slot .stampimg{position:absolute;inset:-9%;color:var(--stamp);mix-blend-mode:multiply;transform:rotate(var(--r,0deg)) translate(var(--dx,0),var(--dy,0));opacity:var(--o,.92);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.11 .13' numOctaves='2' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 -.15'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/100% 100%;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.11 .13' numOctaves='2' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 -.15'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/100% 100%;pointer-events:none}
-.stampimg svg{display:block;width:100%;height:100%}
-.slot .stampimg.own{inset:4%;mix-blend-mode:normal;-webkit-mask:none;mask:none;opacity:1}.stampimg.own img,.slot .ghost .simg{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
-.pcard-foot{display:flex;justify-content:space-between;gap:10px;padding:10px 16px 14px;border-top:1px dashed var(--line-d);margin:0 16px;padding-left:0;padding-right:0;font:500 12px var(--mono);color:var(--mu)}
-.pcard.mini .pcard-head{padding:12px 16px}.pcard.mini .pcard-head::after{display:none}.pcard.mini h2{font-size:18px}
-.pcard.mini .pcard-body{padding:12px 14px 14px}
 .dots{display:flex;gap:5px;flex-wrap:wrap}
 .dots i{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-d);display:block;background:rgba(255,255,255,.6)}
 .dots i.on{background:var(--stamp);border-color:var(--stamp)}
 .dots i.gift{border:2px dashed var(--brand)}
 .dots i.wait{border:2px dashed #B7791A}
-.minihead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.minihead .n{font:600 15px var(--mono);white-space:nowrap}
 .split{display:grid;gap:16px;margin-top:16px}
 @media(min-width:820px){.split{grid-template-columns:minmax(340px,1.15fr) 1fr;align-items:start}.split>.col>.sect:first-child{margin-top:0}}
 .reward-hero{display:flex;gap:14px;align-items:center}
@@ -121,31 +95,17 @@ textarea{min-height:120px}
 .glyphpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:10px;margin:8px 0 18px}
 .glyphpick button{aspect-ratio:1;border:1.5px solid var(--line);background:var(--cream);border-radius:var(--r);cursor:pointer;padding:6px;color:var(--stamp)}
 .glyphpick button[aria-pressed=true]{border-color:var(--stamp);box-shadow:0 0 0 3px rgba(27,58,155,.2)}
-.glyphpick button .stampimg{display:block;width:100%;height:100%}
-/* stamped reward spots: gold + sparkle while the reward waits, green once redeemed. Tapping opens the reward */
-button.slot{padding:0;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent}
-.slot.gold{border-color:#C99A2E;background:rgba(251,240,206,.75)}
-.slot.gold .stampimg{color:#B8860B}
-.slot.done{border-color:#2F9E5B;background:rgba(220,242,228,.75)}
-.slot.done .stampimg{color:#1E8449}
-.slot.gold::before,.slot.gold::after{content:"✦";position:absolute;color:#E0A800;font-size:13px;line-height:1;pointer-events:none;animation:twinkle 1.8s ease-in-out infinite}
-.slot.gold::before{top:-4px;right:0}.slot.gold::after{bottom:2px;left:-3px;font-size:10px;animation-delay:.9s}
-@keyframes twinkle{0%,100%{opacity:.15;transform:scale(.6)}50%{opacity:1;transform:scale(1.15)}}
 .colorpick{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 18px}
 .colorpick button{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
 .colorpick button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
 .colorpick input[type=color]{width:52px;height:40px;min-height:0;padding:2px;margin:0;cursor:pointer}
 .sample{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 6px}.sample th,.sample td{border:1px solid var(--line);padding:6px 8px;text-align:left}.sample th{background:var(--sunk)}
 .sample td:first-child,.sample th:first-child{width:34px;text-align:center;color:var(--mu);background:var(--cream)}
-/* tapped reward spot glows for a moment */
-.slot.glow{animation:glow 1.2s ease-out;z-index:1}
-@keyframes glow{0%{box-shadow:0 0 0 0 rgba(224,168,0,.75);transform:scale(1)}30%{box-shadow:0 0 0 9px rgba(224,168,0,.4);transform:scale(1.12)}100%{box-shadow:0 0 0 18px rgba(224,168,0,0);transform:scale(1)}}
 /* reward pictures */
 .reward-hero img.rimg{width:72px;height:72px;border-radius:14px;object-fit:cover;flex:none;background:var(--sunk)}
 .rimg-lg{display:block;width:100%;max-width:240px;aspect-ratio:1;object-fit:cover;border-radius:16px;margin:4px auto 14px;background:var(--sunk)}
 .rthumb{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;background:var(--sunk)}
 #confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:80}
-@media(prefers-reduced-motion:reduce){.slot.gold::before,.slot.gold::after{animation:none;opacity:.8}.slot.glow{animation:none;box-shadow:0 0 0 4px rgba(224,168,0,.6)}}
 
 /* ================= shop dashboard ================= */
 .dash{max-width:1180px;margin:0 auto;padding:0 20px 100px}
@@ -183,8 +143,6 @@ details.cu .more{padding:8px 0 20px;display:grid;grid-template-columns:repeat(4,
 .check{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.check:last-child{border-bottom:0}.check.done{color:var(--mu);text-decoration:line-through}
 .check .ic{flex:none}.check.done .ic{color:var(--brand)}
 .subtabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
-/* ---- shop card look: light header colours get dark text; level badge ---- */
-.pcard-head.light{color:var(--ink)}.pcard-head.light .k{color:var(--mu)}
 .tierbadge{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:3px 10px 3px 8px;border-radius:999px;font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#14212C;box-shadow:0 1px 2px rgba(0,0,0,.25)}
 .tierbadge svg{flex:none}
 .b-silver{background:linear-gradient(135deg,#F2F4F6,#B9C1C9)}
@@ -193,7 +151,6 @@ details.cu .more{padding:8px 0 20px;display:grid;grid-template-columns:repeat(4,
 .b-diamond{background:linear-gradient(135deg,#E4F7FF,#7FC8E8)}
 .b-rose{background:linear-gradient(135deg,#FFE1E8,#E07C97)}
 .b-emerald{background:linear-gradient(135deg,#D9F7E8,#3BB37A)}
-.pcard.mini .tierbadge{margin-top:6px}
 /* ---- bills, levels, card design, templates (shop dashboard) ---- */
 input.bill{width:150px;min-height:40px;margin:0;padding:7px 12px;font-size:16px}.check a{display:inline-flex;align-items:center;min-height:44px}
 .tagx{border:0;background:none;padding:0 0 0 4px;margin:0;cursor:pointer;display:inline-flex;color:inherit;opacity:.7}.tagx:hover{opacity:1}
@@ -205,30 +162,8 @@ input.bill{width:150px;min-height:40px;margin:0;padding:7px 12px;font-size:16px}
 .tpl .row{gap:8px}
 .cimg{flex:none;border-radius:10px;object-fit:cover;width:64px;height:64px}.cimg.head{width:150px;height:45px}
 .hm .tierbadge{margin:0 6px 0 0}
-.pats{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 18px}
-.pats button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;font-size:11px;color:var(--ink)}
-.pats button:hover{border-color:var(--ink)}.pats img{display:block;border-radius:6px}
 .badgepick .tierbadge{font-family:inherit}
 .badgepick .tierbadge:disabled{opacity:.35;cursor:not-allowed;text-decoration:line-through}
-/* card header: always the triangle pattern in the header colour. Levels (lv1 lowest .. lv4) animate it more:
-   faster at each level; lv3+ also get a shine sliding across. The badge glows in its colour. Reduced motion = still */
-.pcard-head{overflow:hidden;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Cpath fill='%23fff' fill-opacity='.2' d='M0 0h40l-20 40zM20 40h40l-20 40z'/%3E%3Cpath fill='%23fff' fill-opacity='.08' d='M40 0h40l-20 40zM80 0h40l-20 40zM-20 40h40l-20 40zM60 40h40l-20 40zM100 40h40l-20 40z'/%3E%3C/svg%3E");background-size:60px 40px;--glow:255,255,255}
-.pcard-head.light{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Cpath fill='%23000' fill-opacity='.13' d='M0 0h40l-20 40zM20 40h40l-20 40z'/%3E%3Cpath fill='%23000' fill-opacity='.05' d='M40 0h40l-20 40zM80 0h40l-20 40zM-20 40h40l-20 40zM60 40h40l-20 40zM100 40h40l-20 40z'/%3E%3C/svg%3E")}
-.pcard-head>*{position:relative}
-.pcard-head.t-silver{--glow:226,232,238}.pcard-head.t-gold{--glow:255,206,84}.pcard-head.t-platinum{--glow:200,216,240}
-.pcard-head.t-diamond{--glow:130,214,255}.pcard-head.t-rose{--glow:255,150,180}.pcard-head.t-emerald{--glow:90,224,160}
-@keyframes tri{to{background-position:60px 40px}}
-@keyframes shine{0%,35%{background-position:-150% 0}75%,100%{background-position:250% 0}}
-.pcard-head.lv1{animation:tri 16s linear infinite}
-.pcard-head.lv2{animation:tri 11s linear infinite}
-.pcard-head.lv3{animation:tri 8s linear infinite}
-.pcard-head.lv4{animation:tri 5s linear infinite}
-.pcard-head.lv3::before,.pcard-head.lv4::before{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%) -150% 0/55% 100% no-repeat;animation:shine 3.4s ease-in-out infinite}
-.pcard-head.lv4::before{animation-duration:2.2s}
-.pcard-head[class*=' lv'] .tierbadge{box-shadow:0 0 0 1px rgba(255,255,255,.6),0 0 12px rgba(var(--glow),.95)}
-/* rewards editor: every spot on the card is tappable */
-#rwc .slot{cursor:pointer}#rwc .slot:hover,#rwc .slot:focus-visible{outline:2.5px solid var(--ink);outline-offset:2px}
 .spotn{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:var(--bg);border:1.5px solid var(--line);font:700 13px var(--mono);flex:none}
 /* waiting states (common.js api()): spinner on the pressed button, thin bar at the top while saving, first-load screen */
 .spin,.btn.busy::before{content:'';display:inline-block;width:16px;height:16px;flex:none;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
@@ -300,15 +235,12 @@ body.shopbg{background:var(--side)}
 .hero .lbl{color:var(--side-mu)}
 .hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
 .hero-mid{display:grid;grid-template-columns:minmax(0,250px) 1fr auto;gap:22px;align-items:center}
-.hero .pcard{color:var(--ink);transform:rotate(-2deg);box-shadow:0 18px 34px -12px rgba(0,0,0,.7)}
-.hero .pcard-head h2{font-size:17px}.hero .pcard-head{padding:12px 40px 10px 14px}.hero .pcard-body{padding:12px}.hero .slots{gap:6px 5px}.hero .slot{font-size:10px}.hero .slot .ic{width:14px;height:14px}.hero .pcard-foot{font-size:10px;margin:0 12px;padding:8px 0 10px}
 .hero h2{font-size:26px}.hero .rwl{margin-top:8px;color:var(--side-mu);font-size:15px}.hero .rwl b{color:var(--side-tx)}
 .qrtile{background:#fff;color:#0E1433;border-radius:16px;padding:10px 10px 8px;text-align:center;font-size:12px;font-weight:700;box-shadow:0 5px 0 var(--line-d);width:132px}
 .qrtile svg{width:112px;height:112px;display:block}
 .linkrow{display:flex;gap:8px;align-items:center;margin-top:18px;background:var(--side-2);border:1px solid var(--side-line);border-radius:16px;padding:8px 8px 8px 16px}
 .linkrow code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 15px var(--mono);color:var(--side-tx)}
 .linkrow .btn{min-height:42px}.linkrow .btn.line{background:var(--side-3);color:var(--side-tx);box-shadow:none;padding:0 12px}
-.hero .btn.ghost{background:var(--side-3);color:var(--side-tx);min-height:40px;font-size:14px;padding:0 14px}
 .sect-t{font:700 13px var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);margin:0 2px 12px}
 .tiles{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:28px}
 .tile{display:flex;gap:14px;align-items:center;text-align:left;background:var(--cream);border:1px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;box-shadow:0 3px 0 var(--line);color:var(--ink);font:inherit;min-height:84px;transition:transform .12s,box-shadow .12s}
@@ -326,7 +258,7 @@ body.shopbg{background:var(--side)}
 .feed .it>div{flex:1;min-width:0}.feed .it b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .checklist{background:var(--cream);border:1px solid var(--line);border-radius:20px;padding:18px 20px;margin-bottom:24px}
 .okbar{display:flex;gap:10px;align-items:center;background:var(--acc-s);color:var(--acc-ink);border:1px solid color-mix(in srgb,var(--acc) 25%,#fff);border-radius:14px;padding:12px 16px;margin-bottom:18px;font-weight:600}
-@media(max-width:700px){.hero-mid{grid-template-columns:1fr auto}.hero-mid>.hm2{display:none}.hero .pcard{max-width:220px}.tiles{grid-template-columns:minmax(0,1fr)}.statbox .num{font-size:28px}.qrtile{width:112px}.qrtile svg{width:92px;height:92px}}
+@media(max-width:700px){.hero-mid{grid-template-columns:1fr auto}.hero-mid>.hm2{display:none}.tiles{grid-template-columns:minmax(0,1fr)}.statbox .num{font-size:28px}.qrtile{width:112px}.qrtile svg{width:92px;height:92px}}
 
 /* ---- posters, referrals, templates ---- */
 .posters{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
@@ -424,12 +356,6 @@ body.kfull{background:var(--surface)}
 
 /* main colour can be close to the dark panel colour: buttons on dark panels use the accent */
 .hero .btn.red{background:var(--pop);color:var(--on-pop)}
-
-/* empty stamp spots: the shop's stamp, faded (no numbers); a firmer ring. Bottom bar: Scan tab next to the centred QR */
-.slot{border:2px solid color-mix(in srgb,var(--stamp,var(--ink)) 30%,transparent)}
-.slot .ghost{display:grid;place-items:center;width:52%;height:52%;color:var(--stamp,var(--ink));opacity:.2}.slot .ghost svg{width:100%;height:100%}
-.slot.gift .ic{width:46%;height:46%}
-.pcard.mini .slots{gap:8px 6px;max-width:300px}
 .locked .cta{display:none}
 
 /* "Check your inbox" (common.js inboxView) */

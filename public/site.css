@@ -34,9 +34,9 @@ p{max-width:62ch}a{color:inherit}img,svg{max-width:100%}
 .menu[open] .burger i:nth-child(1){transform:translateY(7.75px) rotate(45deg)}.menu[open] .burger i:nth-child(2){opacity:0}.menu[open] .burger i:nth-child(3){transform:translateY(-7.75px) rotate(-45deg)}
 /* the menu grows out of the button (a circle opening from it) and shrinks back into it on close (site.js) */
 .menu .panel{position:fixed;left:0;right:0;top:69px;bottom:0;background:var(--hdr);padding:8px 24px 32px;overflow:auto;display:flex;flex-direction:column;
-  --at:calc(100% - 42px) -34px;clip-path:circle(125vmax at var(--at));transition:clip-path .7s cubic-bezier(.55,0,.2,1)}
+  --at:calc(100% - 42px) -34px;clip-path:circle(125vmax at var(--at));transition:clip-path .5s cubic-bezier(.32,.72,0,1)}
 @starting-style{.menu[open] .panel{clip-path:circle(0 at var(--at))}}
-.menu.closing .panel{clip-path:circle(0 at var(--at));transition-duration:.4s}
+.menu.closing .panel{clip-path:circle(0 at var(--at));transition-duration:.3s}
 @media(prefers-reduced-motion:reduce){.menu .panel,.burger i{transition:none}}
 .menu .panel a{text-decoration:none;font:400 34px/1 var(--font-d);padding:16px 0;border-bottom:1px solid var(--line)}
 .menu .panel .btn{margin-top:24px;font:600 18px var(--font);border:0}
@@ -66,7 +66,7 @@ p{max-width:62ch}a{color:inherit}img,svg{max-width:100%}
 .crumbs{font-size:14px;color:var(--mu);margin-bottom:16px}.crumbs a{text-decoration:none;display:inline-flex;min-height:36px;align-items:center}.crumbs a:hover{text-decoration:underline}
 .hero{padding:clamp(20px,3vw,40px) 0 clamp(56px,7vw,96px)}
 .hero .ctas,.ctas{display:flex;gap:8px 24px;flex-wrap:wrap;align-items:center;margin-top:24px}
-.btn.go{gap:12px;animation:go 2.4s ease-in-out infinite}@keyframes go{50%{transform:scale(1.04)}}
+.btn.go{gap:12px} /* no pulse: a target people aim at never loops (charles-ux-animation, Loops) */
 .ticks{display:flex;gap:4px 20px;flex-wrap:wrap;margin-top:16px;font-size:14.5px;color:var(--mu);list-style:none;padding:0}
 .field .ticks{color:var(--field-mu)}.ticks li{display:inline-flex;align-items:center;gap:6px}.ticks .ic{color:var(--pop)}
 ul.clean{list-style:none;padding:0;display:grid;gap:10px}ul.clean li{display:flex;gap:10px;align-items:flex-start}ul.clean .ic{color:var(--acc);margin-top:3px}
@@ -162,6 +162,7 @@ table.cmp{width:100%;border-collapse:collapse;margin-top:28px;font-size:15.5px}
 table.cmp th,table.cmp td{padding:14px 10px;border-bottom:1px solid var(--line);text-align:center}
 table.cmp th:first-child,table.cmp td:first-child{text-align:left}table.cmp thead th{font:400 26px var(--font-d)}
 .tbl{overflow-x:auto}
+@media(max-width:600px){table.cmp{font-size:14px}table.cmp th,table.cmp td{padding:12px 6px}table.cmp thead th{font-size:19px}}
 .cur{display:inline-flex;gap:8px;align-items:center;justify-content:center;margin-top:24px}.cur select{min-height:44px;padding:0 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:600 15px var(--font);cursor:pointer;max-width:70vw}
 
 /* faq: native details, the height eases open */
@@ -230,6 +231,7 @@ table.cmp th:first-child,table.cmp td:first-child{text-align:left}table.cmp thea
 .ic.fwd{transform:scaleX(-1)}
 
 /* cards (from cards.js) */
+.wc-dots i img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .wc{--wbg:#122D40;--wfg:#FFFDF6;position:relative;width:100%;max-width:360px;aspect-ratio:1.586;border-radius:18px;background:var(--wbg);color:var(--wfg);padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 14px 30px -14px rgba(5,24,11,.55);overflow:hidden;font-family:var(--font,system-ui);text-align:left;isolation:isolate}
 .wc::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.16),transparent 55%);pointer-events:none;z-index:-1}
 .wc-top{display:flex;align-items:center;gap:10px;min-width:0}
